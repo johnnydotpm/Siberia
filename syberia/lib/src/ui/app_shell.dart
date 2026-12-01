@@ -39,6 +39,7 @@ import '../domain/models.dart';
 import '../domain/profiles.dart';
 import '../domain/parent.dart';
 import '../domain/sync_news.dart';
+import '../domain/today_now.dart';
 import '../domain/together.dart' show localId, togetherId;
 import '../home_widget.dart';
 import '../network_vpn.dart';
@@ -71,6 +72,10 @@ import 'subject_colors.dart';
 
 part 'shell/common.dart';
 part 'shell/today.dart';
+part 'shell/today_now.dart';
+part 'shell/today_blocks.dart';
+part 'shell/today_summary.dart';
+part 'shell/today_layout_sheet.dart';
 part 'shell/timetable.dart';
 part 'shell/timetable_views.dart';
 part 'shell/grades.dart';
@@ -193,15 +198,15 @@ class _AppShellState extends State<AppShell> {
   }
 
   Widget _page(int index) => switch (index) {
-    0 => _Today(controller),
-    1 => _Timetable(controller, reselected: _reselected),
-    2 => _Grades(controller),
-    3 => _Events(controller),
-    4 => _Homework(controller),
-    5 => _Messages(controller),
-    6 => _Attendance(controller),
-    7 => _Announcements(controller),
-    8 => _Notices(controller),
+    _Pages.today => _Today(controller),
+    _Pages.timetable => _Timetable(controller, reselected: _reselected),
+    _Pages.grades => _Grades(controller),
+    _Pages.events => _Events(controller),
+    _Pages.homework => _Homework(controller),
+    _Pages.messages => _Messages(controller),
+    _Pages.attendance => _Attendance(controller),
+    _Pages.announcements => _Announcements(controller),
+    _Pages.notices => _Notices(controller),
     _ => _Settings(controller),
   };
 
