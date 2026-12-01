@@ -77,6 +77,7 @@ part 'shell/today_now.dart';
 part 'shell/today_blocks.dart';
 part 'shell/today_summary.dart';
 part 'shell/today_layout_sheet.dart';
+part 'shell/today_glass.dart';
 part 'shell/timetable.dart';
 part 'shell/timetable_views.dart';
 part 'shell/grades.dart';

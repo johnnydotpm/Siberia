@@ -11,12 +11,32 @@ class _TodayBlocks {
   AppSnapshot get data => controller.snapshot;
   DateTime get today => DateTime(now.year, now.month, now.day);
 
-  Widget section(String title, int tab, Widget child, {Key? key}) => Column(
+  /// The glass design, with its own look of Today.
+  bool get glass => GlassStyle.of(context);
+
+  /// A block under its title; in the glass design the title has [icon] on
+  /// a square of [tone].
+  Widget section(
+    String title,
+    int tab,
+    Widget child, {
+    required IconData icon,
+    required (Color, Color) tone,
+    Key? key,
+  }) => Column(
     key: key,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _Heading(title, onAll: () => controller.selectTab(tab)),
-      const SizedBox(height: _Space.heading),
+      if (glass)
+        _GlassHeading(
+          title,
+          icon: icon,
+          tone: tone,
+          onAll: () => controller.selectTab(tab),
+        )
+      else
+        _Heading(title, onAll: () => controller.selectTab(tab)),
+      SizedBox(height: glass ? 8 : _Space.heading),
       child,
     ],
   );
@@ -48,7 +68,9 @@ class _TodayBlocks {
     return KeyedSubtree(
       key: const ValueKey('today-current-lesson'),
       child: _MinuteClock(
-        builder: (context, now) => _NowCard(controller: controller, now: now),
+        builder: (context, now) => glass
+            ? _GlassNowCard(controller: controller, now: now)
+            : _NowCard(controller: controller, now: now),
       ),
     );
   }
@@ -56,6 +78,13 @@ class _TodayBlocks {
   Widget? freeDays() {
     final next = _nextFreeDays(data.freeDays, now);
     if (next == null) return null;
+    // The glass lesson card tells of the days off under way itself.
+    if (glass &&
+        controller.todayLayout.visible.contains(TodayBlock.currentLesson) &&
+        _glassHoliday(data.freeDays, now) != null &&
+        !_todayNow(controller, now).hadToday) {
+      return null;
+    }
     return KeyedSubtree(
       key: const ValueKey('today-free-days'),
       child: _FreeDayCard(next, now: now),
@@ -67,6 +96,8 @@ class _TodayBlocks {
         .where((number) => number.isFor(now))
         .toList();
     if (numbers.isEmpty) return null;
+    // In the glass design it is one of the widgets, while they show.
+    if (glassWidgets) return null;
     return Card(
       key: const ValueKey('today-lucky-numbers'),
       child: Column(
@@ -103,7 +134,21 @@ class _TodayBlocks {
     );
   }
 
+  /// Whether the figures show as the glass design's widgets, the lucky
+  /// number among them.
+  bool get glassWidgets =>
+      glass &&
+      !controller.together &&
+      controller.todayLayout.visible.contains(TodayBlock.summary);
+
   Widget? summary() {
+    if (glassWidgets) {
+      final lucky =
+          controller.todayLayout.visible.contains(TodayBlock.luckyNumber)
+          ? data.luckyNumbers.where((number) => number.isFor(now)).toList()
+          : const <LuckyNumber>[];
+      return _GlassWidgets(controller, lucky: lucky);
+    }
     return _Summary(controller);
   }
 
@@ -112,6 +157,53 @@ class _TodayBlocks {
     if (items.isEmpty) return null;
     final since = controller.todayNews!.since;
     final theme = Theme.of(context);
+    final sinceText = context.trArgs('todayNewsSince', {
+      'time': _newsWhen(context, since, now, withTime: true),
+    });
+    final seen = TextButton(
+      key: const ValueKey('today-news-seen'),
+      onPressed: controller.markTodayNewsSeen,
+      style: TextButton.styleFrom(
+        minimumSize: const Size.fromHeight(48),
+        textStyle: theme.textTheme.labelLarge?.copyWith(
+          fontSize: glass ? 15 : null,
+          fontWeight: glass ? FontWeight.w600 : FontWeight.w700,
+        ),
+      ),
+      child: Text(context.tr('todayNewsSeen')),
+    );
+    if (glass) {
+      return Column(
+        key: const ValueKey('today-news'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _GlassHeading(
+            context.tr('todayNews'),
+            icon: Icons.new_releases_rounded,
+            tone: _GlassTones.news,
+            count: items.length,
+            note: sinceText,
+          ),
+          const SizedBox(height: 8),
+          _GlassGroup(
+            footer: seen,
+            children: [
+              for (final item in items.take(6))
+                _GlassRow(
+                  key: ValueKey(
+                    'today-news-${item.entry.kind.name}-${item.entry.id}',
+                  ),
+                  leading: item.leading,
+                  over: item.detail,
+                  title: item.title,
+                  trailing: _newsWhen(context, item.entry.at, now),
+                  onTap: item.onTap,
+                ),
+            ],
+          ),
+        ],
+      );
+    }
     return Column(
       key: const ValueKey('today-news'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -125,9 +217,7 @@ class _TodayBlocks {
             ),
             Flexible(
               child: Text(
-                context.trArgs('todayNewsSince', {
-                  'time': _newsWhen(context, since, now, withTime: true),
-                }),
+                sinceText,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: _metaStyle(context),
@@ -169,17 +259,7 @@ class _TodayBlocks {
                 ),
               ],
               const Divider(height: 1),
-              TextButton(
-                key: const ValueKey('today-news-seen'),
-                onPressed: controller.markTodayNewsSeen,
-                style: TextButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                  textStyle: theme.textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                child: Text(context.tr('todayNewsSeen')),
-              ),
+              seen,
             ],
           ),
         ),
@@ -339,11 +419,37 @@ class _TodayBlocks {
       context.tr('todayRecentGrades'),
       _Pages.grades,
       _RecentGrades(recent, settings: controller.gradeAverage),
+      icon: Icons.school_rounded,
+      tone: _GlassTones.grades,
       key: const ValueKey('today-recent-grades'),
     );
   }
 
   Widget? homework() {
+    if (glass) {
+      // Ticked work stays, struck through, until its day: a tap on Today
+      // can take it back.
+      final upcoming =
+          data.events
+              .where(
+                (item) =>
+                    item.kind == EventKind.homework &&
+                    !item.date.isBefore(today),
+              )
+              .toList()
+            ..sort((a, b) => a.date.compareTo(b.date));
+      if (!upcoming.any((item) => !controller.isHomeworkDone(item))) {
+        return null;
+      }
+      return section(
+        context.tr('homework'),
+        _Pages.homework,
+        _GlassHomework(controller, upcoming.take(3).toList(), now: now),
+        icon: Icons.assignment_rounded,
+        tone: _GlassTones.homework,
+        key: const ValueKey('today-homework'),
+      );
+    }
     final homework =
         data.events
             .where(
@@ -364,6 +470,8 @@ class _TodayBlocks {
             .take(3)
             .map((item) => (item.id, _HomeworkCard(item, now: now))),
       ),
+      icon: Icons.assignment_rounded,
+      tone: _GlassTones.homework,
       key: const ValueKey('today-homework'),
     );
   }
@@ -381,7 +489,11 @@ class _TodayBlocks {
     return section(
       context.tr('todayExams'),
       _Pages.events,
-      spaced(events.take(3).map((item) => (item.id, _EventTile(item)))),
+      glass
+          ? _GlassEvents(events.take(3).toList())
+          : spaced(events.take(3).map((item) => (item.id, _EventTile(item)))),
+      icon: Icons.event_rounded,
+      tone: _GlassTones.events,
       key: const ValueKey('today-events'),
     );
   }
@@ -414,6 +526,8 @@ class _TodayBlocks {
               ),
             ),
       ),
+      icon: Icons.mail_rounded,
+      tone: _GlassTones.messages,
       key: const ValueKey('today-messages'),
     );
   }
@@ -608,6 +722,8 @@ class _TodayBlocks {
           ),
         ),
       ),
+      icon: Icons.edit_note_rounded,
+      tone: _GlassTones.excuse,
       key: const ValueKey('today-to-excuse'),
     );
   }
@@ -625,6 +741,8 @@ class _TodayBlocks {
       context.tr('todayNotices'),
       _Pages.notices,
       spaced(recent.take(2).map((item) => (item.id, _NoticeCard(item)))),
+      icon: Icons.chat_bubble_rounded,
+      tone: _GlassTones.notices,
       key: const ValueKey('today-notices'),
     );
   }
@@ -647,6 +765,8 @@ class _TodayBlocks {
       context.tr('todayMeetings'),
       _Pages.events,
       spaced(meetings.take(1).map((item) => (item.id, _EventTile(item)))),
+      icon: Icons.groups_rounded,
+      tone: _GlassTones.meetings,
       key: const ValueKey('today-meetings'),
     );
   }
