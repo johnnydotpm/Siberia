@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../domain/librus_error.dart';
 import '../domain/models.dart';
+import '../domain/today_news.dart';
 import '../domain/profiles.dart';
 import '../domain/parent.dart';
 import '../homework_done.dart';
@@ -107,6 +108,7 @@ class AppRepository {
   static const _messageListStyleKey = 'message_list_style_v1';
   static const _gradesViewKey = 'grades_view_v1';
   static const _todayLayoutKey = 'today_layout_v1';
+  static const _todayNewsKey = 'today_news_v1';
   static const _dismissedUpdateKey = 'dismissed_update_version_v1';
 
   /// The profile the widgets show, unless an Android widget has its own.
@@ -143,6 +145,7 @@ class AppRepository {
   /// Starts an in-memory session without writing accounts or credentials.
   AppSnapshot enterDemo() {
     _demoAbsenceRequests.clear();
+    _demoTodayNews.clear();
     final regular = DemoData();
     final music = DemoData.music();
     _demoData
@@ -644,6 +647,34 @@ class AppRepository {
     id,
     (saved) => saved.copyWith(tabs: List.unmodifiable(tabs)),
   );
+  final _demoTodayNews = <String, TodayNews>{};
+
+  /// What syncs brought to [id]'s Today since all was last seen; [id] is a
+  /// profile's, or the view together's.
+  Future<TodayNews?> todayNews(String id) async {
+    if (_demo != null) return _demoTodayNews[id];
+    final raw = (await _preferences).getString(
+      ProfileStore.key(_todayNewsKey, id),
+    );
+    if (raw == null) return null;
+    try {
+      return TodayNews.fromJson(jsonDecode(raw));
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> saveTodayNews(String id, TodayNews news) async {
+    if (_demo != null) {
+      _demoTodayNews[id] = news;
+      return;
+    }
+    await (await _preferences).setString(
+      ProfileStore.key(_todayNewsKey, id),
+      jsonEncode(news.toJson()),
+    );
+  }
+
   final _demoAbsenceRequests = <String, List<AbsenceRequest>>{};
   Future<List<AbsenceRequest>> absenceRequests(String id) async {
     if (_demo != null) return _demoAbsenceRequests[id] ?? const [];
@@ -777,6 +808,7 @@ class AppRepository {
     _stores.remove(profile.id);
     final preferences = await _preferences;
     await preferences.remove(HomeworkDoneStore.keyFor(profile.id));
+    await preferences.remove(ProfileStore.key(_todayNewsKey, profile.id));
     for (final key in _profileSettingKeys) {
       await preferences.remove(ProfileStore.key(key, profile.id));
     }
@@ -1050,6 +1082,7 @@ class AppRepository {
   /// Signs out of every profile: their data, settings and logins go.
   Future<AppSnapshot> logout() async {
     _demoAbsenceRequests.clear();
+    _demoTodayNews.clear();
     if (_demo != null) {
       _demo = null;
       _demoProfiles = const [];

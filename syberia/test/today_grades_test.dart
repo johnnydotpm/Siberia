@@ -204,18 +204,16 @@ void main() {
       ),
     );
 
-    for (final key in [
-      'today-recent-grades',
-      'today-homework',
-      'today-events',
-      'today-messages',
-    ]) {
+    for (final key in ['today-homework', 'today-events']) {
       expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
     }
     expect(find.text('Essay'), findsOneWidget);
     expect(find.text('Algebra test'), findsOneWidget);
-    expect(find.text('Trip'), findsOneWidget);
-    expect(find.byKey(const ValueKey('grade-chip-g1')), findsOneWidget);
+    // What is new takes the place of the recent grades and the unread
+    // messages, which can come back.
+    expect(controller.todayLayout.visible, contains(TodayBlock.news));
+    expect(find.byKey(const ValueKey('today-recent-grades')), findsNothing);
+    expect(find.byKey(const ValueKey('today-messages')), findsNothing);
 
     expect(find.byKey(const ValueKey('today-customize')), findsNothing);
     controller.selectTab(9);
@@ -232,10 +230,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(controller.todayLayout.visible, isNot(contains(TodayBlock.grades)));
+    expect(controller.todayLayout.visible, contains(TodayBlock.grades));
     expect(
       (await AppRepository().loadTodayLayout())!.visible,
-      isNot(contains(TodayBlock.grades)),
+      contains(TodayBlock.grades),
     );
     Navigator.of(
       tester.element(find.byKey(const ValueKey('today-layout-sheet'))),
@@ -243,7 +241,8 @@ void main() {
     await tester.pumpAndSettle();
     controller.selectTab(0);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('today-recent-grades')), findsNothing);
+    expect(find.byKey(const ValueKey('today-recent-grades')), findsOneWidget);
+    expect(find.byKey(const ValueKey('grade-chip-g1')), findsOneWidget);
     expect(find.byKey(const ValueKey('today-homework')), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -378,10 +377,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(toggle);
     await tester.pumpAndSettle();
-    expect(
-      controller.todayLayout.visible,
-      isNot(contains(TodayBlock.messages)),
-    );
+    expect(controller.todayLayout.visible, contains(TodayBlock.messages));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

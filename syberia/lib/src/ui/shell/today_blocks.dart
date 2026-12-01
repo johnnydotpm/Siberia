@@ -34,6 +34,7 @@ class _TodayBlocks {
     TodayBlock.freeDays => freeDays(),
     TodayBlock.luckyNumber => luckyNumber(),
     TodayBlock.summary => summary(),
+    TodayBlock.news => news(),
     TodayBlock.grades => grades(),
     TodayBlock.homework => homework(),
     TodayBlock.events => events(),
@@ -104,6 +105,222 @@ class _TodayBlocks {
 
   Widget? summary() {
     return _Summary(controller);
+  }
+
+  Widget? news() {
+    final items = newsItems();
+    if (items.isEmpty) return null;
+    final since = controller.todayNews!.since;
+    final theme = Theme.of(context);
+    return Column(
+      key: const ValueKey('today-news'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Expanded(
+              child: _Heading('${context.tr('todayNews')} · ${items.length}'),
+            ),
+            Flexible(
+              child: Text(
+                context.trArgs('todayNewsSince', {
+                  'time': _newsWhen(context, since, now, withTime: true),
+                }),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: _metaStyle(context),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: _Space.heading),
+        Card(
+          margin: EdgeInsets.zero,
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              for (final (index, item) in items.take(6).indexed) ...[
+                if (index > 0) const Divider(height: 1, indent: 68),
+                ListTile(
+                  key: ValueKey(
+                    'today-news-${item.entry.kind.name}-'
+                    '${item.entry.id}',
+                  ),
+                  leading: item.leading,
+                  title: Text(
+                    item.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _rowTitleStyle(context),
+                  ),
+                  subtitle: Text(
+                    item.detail,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _metaStyle(context),
+                  ),
+                  trailing: Text(
+                    _newsWhen(context, item.entry.at, now),
+                    style: _metaStyle(context),
+                  ),
+                  onTap: item.onTap,
+                ),
+              ],
+              const Divider(height: 1),
+              TextButton(
+                key: const ValueKey('today-news-seen'),
+                onPressed: controller.markTodayNewsSeen,
+                style: TextButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                  textStyle: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                child: Text(context.tr('todayNewsSeen')),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// What syncs brought since all was last seen and is still there,
+  /// newest first: without what a block of its own shows, as the grades
+  /// while the recent grades are on Today, and without messages read since.
+  List<_NewsItem> newsItems() {
+    final news = controller.todayNews;
+    if (news == null || news.entries.isEmpty) return const [];
+    final shown = controller.todayLayout.visible.toSet();
+    final own = {
+      if (shown.contains(TodayBlock.grades)) NewsKind.grade,
+      if (shown.contains(TodayBlock.messages)) NewsKind.message,
+      if (shown.contains(TodayBlock.homework)) NewsKind.homework,
+      if (shown.contains(TodayBlock.events)) NewsKind.event,
+      if (controller.isParent && shown.contains(TodayBlock.notices))
+        NewsKind.notice,
+    };
+    final grades = {for (final item in data.grades) item.id: item};
+    final messages = {for (final item in data.messages) item.id: item};
+    final events = {for (final item in data.events) item.id: item};
+    final announcements = {
+      for (final item in data.announcements) item.id: item,
+    };
+    final notices = {for (final item in data.notices) item.id: item};
+    final colors = Theme.of(context).brightness;
+    Widget tile(IconData icon, double hue) {
+      final tone = SubjectColors.tone(hue, colors);
+      return _IconTile(
+        icon: icon,
+        background: tone.background,
+        foreground: tone.foreground,
+      );
+    }
+
+    String detail(String kind, String what) =>
+        what.isEmpty ? context.tr(kind) : '${context.tr(kind)} · $what';
+    final items = <_NewsItem>[];
+    for (final entry in news.entries) {
+      if (own.contains(entry.kind)) continue;
+      final item = switch (entry.kind) {
+        NewsKind.grade => switch (grades[entry.id]) {
+          final grade? => _NewsItem(
+            entry,
+            title: [
+              if (grade.category.isNotEmpty)
+                grade.category
+              else if (grade.description.isNotEmpty)
+                grade.description
+              else
+                _SubjectScope.of(context, grade.subject),
+            ].first,
+            detail: detail(
+              'newsGrade',
+              _SubjectScope.of(context, grade.subject),
+            ),
+            leading: SizedBox.square(
+              dimension: _IconTile.size,
+              child: Center(
+                child: _GradeChip(
+                  grade,
+                  settings: controller.gradeAverage,
+                  size: _IconTile.size,
+                  showNew: false,
+                ),
+              ),
+            ),
+            onTap: () => _showGradeDetails(context, grade),
+          ),
+          null => null,
+        },
+        NewsKind.message => switch (messages[entry.id]) {
+          final message? when message.unread => _NewsItem(
+            entry,
+            title: message.subject,
+            detail: detail('newsMessage', message.sender),
+            leading: _SenderAvatar(message.sender),
+            onTap: () => _showMessageDetail(
+              context,
+              controller,
+              message,
+              folder: context.tr('today'),
+            ),
+          ),
+          _ => null,
+        },
+        NewsKind.homework => switch (events[entry.id]) {
+          final event? => _NewsItem(
+            entry,
+            title: event.title,
+            detail: detail(
+              'newsHomework',
+              _SubjectScope.of(context, event.subject),
+            ),
+            leading: tile(Icons.assignment_rounded, 32),
+            onTap: () => _showHomeworkDetails(context, event),
+          ),
+          null => null,
+        },
+        NewsKind.event => switch (events[entry.id]) {
+          final event? => _NewsItem(
+            entry,
+            title: event.title.isEmpty ? event.typeLabel : event.title,
+            detail: detail(
+              'newsEvent',
+              '${_shortWeekday(context, event.date)} '
+                  '${_shortDate(context, event.date)}',
+            ),
+            leading: tile(Icons.event_rounded, 352),
+            onTap: () => controller.selectTab(_Pages.events),
+          ),
+          null => null,
+        },
+        NewsKind.announcement => switch (announcements[entry.id]) {
+          final announcement? => _NewsItem(
+            entry,
+            title: announcement.title,
+            detail: detail('newsAnnouncement', announcement.author),
+            leading: tile(Icons.campaign_rounded, 214),
+            onTap: () => controller.selectTab(_Pages.announcements),
+          ),
+          null => null,
+        },
+        NewsKind.notice => switch (notices[entry.id]) {
+          final notice? => _NewsItem(
+            entry,
+            title: notice.category.isEmpty ? notice.text : notice.category,
+            detail: detail('newsNotice', notice.teacher),
+            leading: tile(Icons.chat_bubble_rounded, 262),
+            onTap: () => controller.selectTab(_Pages.notices),
+          ),
+          null => null,
+        },
+      };
+      if (item != null) items.add(item);
+    }
+    return items;
   }
 
   Widget? grades() {
@@ -433,4 +650,35 @@ class _TodayBlocks {
       key: const ValueKey('today-meetings'),
     );
   }
+}
+
+/// One thing a sync brought, as Today lists it.
+class _NewsItem {
+  const _NewsItem(
+    this.entry, {
+    required this.title,
+    required this.detail,
+    required this.leading,
+    required this.onTap,
+  });
+
+  final NewsEntry entry;
+  final String title;
+
+  /// Its kind, and its subject or who it is from.
+  final String detail;
+  final Widget leading;
+  final VoidCallback onTap;
+}
+
+/// When something new came: the time today, and the day before that.
+String _newsWhen(
+  BuildContext context,
+  DateTime at,
+  DateTime now, {
+  bool withTime = false,
+}) {
+  if (calendarDaysBetween(at, now) <= 0) return _time(at);
+  final day = _gradeWhen(context, at, now);
+  return withTime ? '$day ${_time(at)}' : day;
 }

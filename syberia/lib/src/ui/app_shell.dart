@@ -39,6 +39,7 @@ import '../domain/models.dart';
 import '../domain/profiles.dart';
 import '../domain/parent.dart';
 import '../domain/sync_news.dart';
+import '../domain/today_news.dart';
 import '../domain/today_now.dart';
 import '../domain/together.dart' show localId, togetherId;
 import '../home_widget.dart';

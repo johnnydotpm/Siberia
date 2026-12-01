@@ -389,6 +389,9 @@ enum TodayBlock {
   freeDays,
   luckyNumber,
   summary,
+
+  /// What syncs brought since all was last seen.
+  news,
   grades,
   homework,
   events,
@@ -406,15 +409,18 @@ enum TodayBlock {
 class TodayLayout {
   const TodayLayout(this.blocks);
 
+  /// What is new takes the place of the recent grades and the unread
+  /// messages; both can come back, and then the news leave them out.
   static const defaults = TodayLayout([
     (block: TodayBlock.currentLesson, visible: true),
     (block: TodayBlock.freeDays, visible: true),
     (block: TodayBlock.luckyNumber, visible: true),
     (block: TodayBlock.summary, visible: true),
-    (block: TodayBlock.grades, visible: true),
+    (block: TodayBlock.news, visible: true),
+    (block: TodayBlock.grades, visible: false),
     (block: TodayBlock.homework, visible: true),
     (block: TodayBlock.events, visible: true),
-    (block: TodayBlock.messages, visible: true),
+    (block: TodayBlock.messages, visible: false),
     // Shown only on a parent's Today, so a student never sees them.
     (block: TodayBlock.toExcuse, visible: true),
     (block: TodayBlock.notices, visible: true),
@@ -427,11 +433,12 @@ class TodayLayout {
     (block: TodayBlock.freeDays, visible: true),
     (block: TodayBlock.toExcuse, visible: true),
     (block: TodayBlock.summary, visible: true),
-    (block: TodayBlock.grades, visible: true),
+    (block: TodayBlock.news, visible: true),
+    (block: TodayBlock.grades, visible: false),
     (block: TodayBlock.notices, visible: true),
     (block: TodayBlock.meetings, visible: true),
     (block: TodayBlock.events, visible: true),
-    (block: TodayBlock.messages, visible: true),
+    (block: TodayBlock.messages, visible: false),
     (block: TodayBlock.homework, visible: true),
   ]);
 
@@ -475,6 +482,12 @@ class TodayLayout {
             (entry) => entry.block == TodayBlock.freeDays,
           );
           blocks.insert(daysOff + 1, (block: block, visible: true));
+        } else if (block == TodayBlock.news) {
+          // Right under the figures, as in the arrangement it came with.
+          final summary = blocks.indexWhere(
+            (entry) => entry.block == TodayBlock.summary,
+          );
+          blocks.insert(summary + 1, (block: block, visible: true));
         } else {
           blocks.add((block: block, visible: true));
         }

@@ -14,6 +14,7 @@ import '../domain/models.dart';
 import '../domain/profiles.dart';
 import '../domain/parent.dart';
 import '../domain/sync_news.dart';
+import '../domain/today_news.dart';
 import '../domain/together.dart';
 import '../domain/together.dart'
     as together_lib
@@ -461,6 +462,37 @@ class AppController extends ChangeNotifier {
   /// What the last sync brought, until it is seen or dismissed.
   SyncNews? get syncNews => _syncNews;
 
+  /// What syncs brought since all was last seen, for Today's block of
+  /// what is new: the open profile's, or the view together's.
+  TodayNews? get todayNews => _todayNews;
+  TodayNews? _todayNews;
+
+  String? get _todayNewsKey =>
+      _together ? togetherId : activeProfile?.id ?? _snapshot?.profile.id;
+
+  /// Keeps what a sync brought, from [before] to [after], among the news.
+  Future<void> _recordTodayNews(AppSnapshot before, AppSnapshot after) async {
+    final key = _todayNewsKey;
+    if (key == null) return;
+    final kept =
+        _todayNews ??
+        await _repository.todayNews(key) ??
+        TodayNews(since: before.lastSync);
+    final next = kept.add(before, after, DateTime.now());
+    _todayNews = next;
+    if (!identical(next, kept)) await _repository.saveTodayNews(key, next);
+  }
+
+  /// All that is new is seen: the block of news empties.
+  Future<void> markTodayNewsSeen() async {
+    final key = _todayNewsKey;
+    if (key == null) return;
+    final now = DateTime.now();
+    _todayNews = (_todayNews ?? TodayNews(since: now)).seen(now);
+    notifyListeners();
+    await _repository.saveTodayNews(key, _todayNews!);
+  }
+
   void dismissSyncNews() {
     if (_syncNews == null) return;
     _syncNews = null;
@@ -532,6 +564,8 @@ class AppController extends ChangeNotifier {
 
   /// The settings each profile keeps for itself.
   Future<void> _loadProfileSettings() async {
+    final newsKey = _todayNewsKey;
+    _todayNews = newsKey == null ? null : await _repository.todayNews(newsKey);
     if (notifications != null) {
       _notificationSettings = await notifications!.settingsForProfile(
         activeProfile,
@@ -2110,6 +2144,9 @@ class AppController extends ChangeNotifier {
           ? SyncNews.between(before, snapshot)
           : null;
       _syncNews = news == null || news.isEmpty ? null : news;
+      if (news != null && !news.isEmpty) {
+        await _recordTodayNews(before, snapshot);
+      }
       await _recordNotifications();
       _updateHomeWidget();
     } on Object catch (error, stack) {
@@ -2192,6 +2229,9 @@ class AppController extends ChangeNotifier {
           ? SyncNews.between(before, snapshot)
           : null;
       _syncNews = news == null || news.isEmpty ? null : news;
+      if (news != null && !news.isEmpty) {
+        await _recordTodayNews(before, snapshot);
+      }
       if (failed case (final profile, final error, final stack)) {
         _error = _failed(error, stack, 'sync');
         _errorSource = profile.id;
