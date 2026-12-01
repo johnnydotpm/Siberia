@@ -432,6 +432,37 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       controller.dispose();
     });
+
+    testWidgets('Attendance\'s periods, words made to fit, are one of these '
+        'too', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'app_design_v1': 'glass',
+        'onboarding_done_v1': true,
+      });
+      tester.view.physicalSize = const Size(400, 860);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final controller = AppController(AppRepository(), updatesEnabled: false);
+      await controller.bootstrap();
+      await tester.pumpWidget(SyberiaApp(controller: controller));
+      await tester.pumpAndSettle();
+      controller.startDemo();
+      await tester.pumpAndSettle();
+      controller.selectTab(6);
+      await tester.pumpAndSettle();
+      bool isA(Widget widget, String type) =>
+          widget.runtimeType.toString().startsWith(type);
+      expect(
+        find.byWidgetPredicate((w) => isA(w, 'GlassSegmentedControl')),
+        findsOneWidget,
+      );
+      expect(
+        find.byWidgetPredicate((w) => isA(w, 'SegmentedButton')),
+        findsNothing,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+    });
   });
 
   group('the lens of a control', () {

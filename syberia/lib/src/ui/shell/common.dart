@@ -491,6 +491,8 @@ class _Segmented<T> extends StatelessWidget {
   static String _plain(Widget? label) => switch (label) {
     Text(:final String data) => data,
     Text(:final InlineSpan textSpan) => textSpan.toPlainText(),
+    // A word made to fit, as Attendance's periods, is still a word.
+    FittedBox(:final child) => _plain(child),
     _ => '',
   };
 
