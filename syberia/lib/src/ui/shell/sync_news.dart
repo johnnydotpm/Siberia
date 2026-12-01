@@ -107,51 +107,56 @@ class _SyncNewsBannerState extends State<_SyncNewsBanner> {
     ].where((kind) => kind.$1 > 0);
     final content = Padding(
       padding: const EdgeInsets.all(4),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsetsDirectional.only(start: 12, end: 4),
-            child: Text(
-              context.tr('syncNews'),
-              style: theme.textTheme.labelLarge?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-          for (final (count, icon, label, tab) in kinds)
-            Semantics(
-              button: true,
-              label: '${context.tr(label)}: +$count',
-              excludeSemantics: true,
-              child: InkWell(
-                key: ValueKey('sync-news-$label'),
-                customBorder: const StadiumBorder(),
-                onTap: () => _open(tab),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      AppIcon(icon, size: 18, color: colors.primary),
-                      const SizedBox(width: 4),
-                      Text(
-                        '+$count',
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: colors.primary,
-                          fontWeight: FontWeight.w800,
-                          fontFeatures: _tabular,
-                        ),
-                      ),
-                    ],
-                  ),
+      // With large text on a narrow screen, smaller rather than past the
+      // edge.
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 12, end: 4),
+              child: Text(
+                context.tr('syncNews'),
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
                 ),
               ),
             ),
-        ],
+            for (final (count, icon, label, tab) in kinds)
+              Semantics(
+                button: true,
+                label: '${context.tr(label)}: +$count',
+                excludeSemantics: true,
+                child: InkWell(
+                  key: ValueKey('sync-news-$label'),
+                  customBorder: const StadiumBorder(),
+                  onTap: () => _open(tab),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AppIcon(icon, size: 18, color: colors.primary),
+                        const SizedBox(width: 4),
+                        Text(
+                          '+$count',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: colors.primary,
+                            fontWeight: FontWeight.w800,
+                            fontFeatures: _tabular,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
     return GestureDetector(
