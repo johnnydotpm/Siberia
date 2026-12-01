@@ -107,7 +107,16 @@ class _TodayBlocks {
   }
 
   Widget? grades() {
-    final recent = data.grades.take(6).toList(growable: false);
+    // Newest first: Librus gives them so, a plugin may not. Grades of one
+    // day keep their order.
+    final recent =
+        (data.grades.indexed.toList()..sort((a, b) {
+              final byDate = b.$2.date.compareTo(a.$2.date);
+              return byDate != 0 ? byDate : a.$1.compareTo(b.$1);
+            }))
+            .take(6)
+            .map((entry) => entry.$2)
+            .toList(growable: false);
     if (recent.isEmpty) return null;
     return section(
       context.tr('todayRecentGrades'),
@@ -388,7 +397,9 @@ class _TodayBlocks {
 
   Widget? notices() {
     if (!controller.isParent) return null;
-    final since = today.subtract(const Duration(days: 14));
+    // Calendar days: across a change of the clocks 14 times 24 hours would
+    // not land on midnight.
+    final since = DateTime(today.year, today.month, today.day - 14);
     final recent =
         data.notices.where((item) => !item.date.isBefore(since)).toList()
           ..sort((a, b) => b.date.compareTo(a.date));
@@ -403,7 +414,7 @@ class _TodayBlocks {
 
   Widget? meetings() {
     if (!controller.isParent) return null;
-    final until = today.add(const Duration(days: 30));
+    final until = DateTime(today.year, today.month, today.day + 30);
     final meetings =
         data.events
             .where(

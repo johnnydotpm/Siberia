@@ -15,7 +15,10 @@ int _semester() {
   return month >= 2 && month <= 8 ? 2 : 1;
 }
 
-AppSnapshot _snapshot({List<SchoolEvent> events = const []}) {
+AppSnapshot _snapshot({
+  List<SchoolEvent> events = const [],
+  List<Grade>? grades,
+}) {
   final now = DateTime.now();
   final today = DateTime(now.year, now.month, now.day);
   // Calendar days: the day the clocks change is not 24 hours long.
@@ -64,7 +67,7 @@ AppSnapshot _snapshot({List<SchoolEvent> events = const []}) {
       lesson('t2', 'matematyka', 9, 45),
       lesson('t3', 'historia', 10, 40),
     ],
-    grades: [grade('g1', '5', 0), grade('g2', '3', 1)],
+    grades: grades ?? [grade('g1', '5', 0), grade('g2', '3', 1)],
     events: events,
     messages: const [],
     attendance: const [],
@@ -180,6 +183,32 @@ void main() {
       tester.getSize(find.byKey(const ValueKey('recent-grade-g1'))).width,
       tester.getSize(find.byKey(const ValueKey('recent-grade-g2'))).width,
     );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('recent grades are the newest, newest first, even when a '
+      'diary lists them oldest first', (tester) async {
+    final now = DateTime.now();
+    Grade grade(String id, int daysAgo) => Grade(
+      id: id,
+      subject: 'matematyka',
+      value: '4',
+      description: '',
+      date: DateTime(now.year, now.month, now.day - daysAgo),
+      weight: 1,
+      semester: _semester(),
+    );
+    // As a plugin may give them: the oldest first.
+    final grades = [for (var day = 7; day >= 0; day--) grade('d$day', day)];
+    await _pump(tester, snapshot: _snapshot(grades: grades));
+    double left(String id) =>
+        tester.getTopLeft(find.byKey(ValueKey('recent-grade-$id'))).dx;
+    expect(find.byKey(const ValueKey('recent-grade-d7')), findsNothing);
+    expect(find.byKey(const ValueKey('recent-grade-d6')), findsNothing);
+    final shown = ['d0', 'd1', 'd2', 'd3', 'd4', 'd5'];
+    for (var i = 1; i < shown.length; i++) {
+      expect(left(shown[i]), greaterThan(left(shown[i - 1])));
+    }
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
