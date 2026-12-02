@@ -432,21 +432,24 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    Future<void> carryToFree() async {
+    // Held by its left edge: the finger stays in the half it leaves, the
+    // middle of the tile goes over the other.
+    Future<void> carry(double by) async {
+      final tile = tester.getRect(_key('today-edit-tile-attendance'));
       final gesture = await tester.startGesture(
-        tester.getCenter(_key('today-edit-tile-attendance')),
+        tile.centerLeft.translate(20, 0),
       );
       await tester.pump(const Duration(milliseconds: 400));
-      await gesture.moveBy(const Offset(0, 8));
-      await tester.pump();
-      await gesture.moveTo(tester.getCenter(_key('today-free-attendance')));
-      await tester.pump();
+      for (var step = 1; step <= 10; step++) {
+        await gesture.moveBy(Offset(by * tile.width / 10, 0));
+        await tester.pump();
+      }
       await tester.pump(const Duration(milliseconds: 300));
       await gesture.up();
       await tester.pumpAndSettle();
     }
 
-    await carryToFree();
+    await carry(0.6);
     expect(controller.todayTiles.right, {TodayTile.attendance});
     final free = tester.getRect(_key('today-free-attendance'));
     expect(
@@ -463,7 +466,7 @@ void main() {
 
     await tester.longPress(_key('summary-absences'));
     await tester.pumpAndSettle();
-    await carryToFree();
+    await carry(-0.6);
     expect(controller.todayTiles.right, isEmpty);
     expect(tester.takeException(), isNull);
     await _done(tester, controller);

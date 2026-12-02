@@ -205,7 +205,8 @@ class _TodayEditorState extends State<_TodayEditor> {
     final size = _carriedSize;
     final rect = _rectOf(over);
     if (carried is! TodayTile || order == null || right == null) return;
-    if (carried == over || size == null || rect == null) return;
+    if (carried == over) return _shiftAlone(carried, details);
+    if (size == null || rect == null) return;
     final centre = details.offset + size.center(Offset.zero);
     final dy = centre.dy - rect.center.dy;
     final before =
@@ -223,26 +224,36 @@ class _TodayEditorState extends State<_TodayEditor> {
   }
 
   /// The carried tile over the free half beside [beside]: [beside] itself
-  /// moves to that half, another tile pairs up with it.
+  /// moves there, another tile pairs up with it.
   void _moveToFree(
     TodayTile beside,
     DragTargetDetails<Object> details, {
     required bool left,
   }) {
-    final carried = details.data;
+    if (details.data == beside) return _shiftAlone(beside, details);
+    _moveTile(beside, details, putBefore: left);
+  }
+
+  /// A tile carried within its row, alone in it, takes the half its middle
+  /// is over, wherever the finger holds it.
+  void _shiftAlone(TodayTile carried, DragTargetDetails<Object> details) {
     final right = _right;
-    if (carried != beside) {
-      _moveTile(beside, details, putBefore: left);
-      return;
-    }
-    if (right == null || right.contains(beside) != left || !_swapNow()) {
-      return;
-    }
+    final size = _carriedSize;
+    final own = _rectOf(carried);
+    final free = _rectOf(_freeOf(carried));
+    if (right == null || size == null || own == null || free == null) return;
+    final middle = details.offset.dx + size.width / 2;
+    final toRight = middle > (own.center.dx + free.center.dx) / 2;
+    if (right.contains(carried) == toRight || !_swapNow()) return;
     HapticFeedback.selectionClick();
     setState(
-      () => _right = left ? ({...right}..remove(beside)) : {...right, beside},
+      () => _right = toRight
+          ? {...right, carried}
+          : ({...right}..remove(carried)),
     );
   }
+
+  static String _freeOf(TodayTile tile) => 'free-${tile.name}';
 
   /// The carried block before or after [over]. It goes past a tall one
   /// once it is well into it, and back the same way.
@@ -593,6 +604,7 @@ class _TodayEditorState extends State<_TodayEditor> {
   /// The free half of the row of [beside], on its [left] or its right.
   Widget _freeCell(TodayTile beside, {required bool left}) =>
       DragTarget<Object>(
+        key: _key(_freeOf(beside)),
         onWillAcceptWithDetails: (details) => details.data is TodayTile,
         onMove: (details) => _moveToFree(beside, details, left: left),
         builder: (context, candidates, _) => _FreeWell(
