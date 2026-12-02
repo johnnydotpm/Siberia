@@ -149,7 +149,16 @@ class _Settings extends StatelessWidget {
               leading: const _SettingsIcon(Icons.dashboard_customize_rounded),
               title: Text(context.tr('todayCustomizeSettings')),
               trailing: const _Chevron(),
-              onTap: () => _showTodayLayoutSheet(context, controller),
+              onTap: () {
+                // In glass, Today itself is arranged, as Control Center is.
+                final editing = _TodayEditScope.read(context);
+                if (editing == null) {
+                  _showTodayLayoutSheet(context, controller);
+                  return;
+                }
+                controller.selectTab(_Pages.today);
+                editing.value = true;
+              },
             ),
             ListTile(
               key: const ValueKey('settings-bottom-tabs'),

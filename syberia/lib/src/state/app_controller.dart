@@ -1646,9 +1646,20 @@ class AppController extends ChangeNotifier {
     await _repository.saveTodayTiles(tiles);
   }
 
-  Future<void> removeTodayTile(TodayTile tile) => tile == TodayTile.lucky
-      ? setTodayLayout(todayLayout.withVisible(TodayBlock.luckyNumber, false))
-      : setTodayTiles(todayTiles.withVisible(tile, false));
+  Future<void> removeTodayTile(TodayTile tile) async {
+    if (tile == TodayTile.lucky) {
+      await setTodayLayout(
+        todayLayout.withVisible(TodayBlock.luckyNumber, false),
+      );
+    } else {
+      await setTodayTiles(todayTiles.withVisible(tile, false));
+    }
+    // With no tile left, their place goes too: a tile put back brings it.
+    if (!TodayTile.values.any(showsTodayTile) &&
+        todayLayout.shows(TodayBlock.summary)) {
+      await setTodayLayout(todayLayout.withVisible(TodayBlock.summary, false));
+    }
+  }
 
   /// [tile] back on Today, last in the grid.
   Future<void> addTodayTile(TodayTile tile) async {

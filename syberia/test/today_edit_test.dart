@@ -1,0 +1,465 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:syberia/src/app.dart';
+import 'package:syberia/src/data/app_repository.dart';
+import 'package:syberia/src/domain/models.dart';
+import 'package:syberia/src/state/app_controller.dart';
+import 'package:syberia/src/ui/glass/glass_controls_small.dart';
+import 'package:syberia/src/ui/glass/glass_platform.dart';
+
+final _now = DateTime.now();
+final _today = DateTime(_now.year, _now.month, _now.day);
+
+AppSnapshot _snapshot() => AppSnapshot(
+  profile: const StudentProfile(
+    id: 'p1',
+    name: 'Anna Przykładowa',
+    school: 'School',
+    provider: 'Librus Synergia',
+  ),
+  lessons: const [],
+  grades: const [],
+  events: const [],
+  messages: const [],
+  attendance: const [],
+  announcements: const [],
+  notices: const [],
+  freeDays: const [],
+  luckyNumbers: [LuckyNumber(number: 7, day: _today)],
+  lastSync: _now,
+);
+
+class _Repository extends AppRepository {
+  _Repository(this.data);
+  final AppSnapshot data;
+
+  @override
+  Future<AppSnapshot> load() async => data;
+
+  @override
+  Future<AppSnapshot> sync(AppSnapshot current) async => current;
+
+  @override
+  Future<List<Lesson>> fetchTimetableWeek(
+    DateTime day, {
+    String? profileId,
+  }) async => const [];
+}
+
+Finder _key(String key) => find.byKey(ValueKey(key));
+
+/// The app in the glass design, drawn by Flutter unless [backend] says.
+/// The edges of edit mode blink without end, so animations are off unless
+/// [animate].
+Future<AppController> _pump(
+  WidgetTester tester, {
+  GlassBackend backend = GlassBackend.rendered,
+  bool animate = false,
+}) async {
+  SharedPreferences.setMockInitialValues({
+    'app_design_v1': 'glass',
+    'app_locale_v1': 'en',
+    'auto_sync_on_open_v1': false,
+  });
+  GlassPlatform.debugSetBackend(backend);
+  addTearDown(() => GlassPlatform.debugSetBackend(GlassBackend.none));
+  tester.view.physicalSize = const Size(420, 2400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  if (!animate) {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+  }
+  final controller = AppController(
+    _Repository(_snapshot()),
+    updatesEnabled: false,
+  );
+  await controller.bootstrap();
+  await tester.pumpWidget(SyberiaApp(controller: controller));
+  await tester.pumpAndSettle();
+  return controller;
+}
+
+Future<void> _done(WidgetTester tester, AppController controller) async {
+  await tester.pumpWidget(const SizedBox.shrink());
+  controller.dispose();
+}
+
+/// Holds Today until it is arranged.
+Future<void> _edit(WidgetTester tester, {bool settle = true}) async {
+  await tester.longPress(_key('summary-grades'));
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+}
+
+List<TodayTile> _order(AppController controller) => [
+  for (final entry in controller.todayTiles.tiles) entry.tile,
+];
+
+void main() {
+  testWidgets('held, Today is arranged; Done and Back end it', (tester) async {
+    final controller = await _pump(tester);
+    await _edit(tester);
+
+    expect(_key('today-edit-hint'), findsOneWidget);
+    expect(_key('glass-bar-button-today-done'), findsOneWidget);
+    expect(_key('glass-bar-button-sync'), findsNothing);
+    // Large blocks fold into bars; the tiles stay as they are.
+    expect(_key('today-edit-block-homework'), findsOneWidget);
+    expect(_key('today-edit-block-currentLesson'), findsOneWidget);
+    expect(_key('today-edit-tile-lucky'), findsOneWidget);
+    // Every tile and bar has its «−», every tile its corner and its edge.
+    expect(_key('today-remove-tile-grades'), findsOneWidget);
+    expect(_key('today-remove-block-homework'), findsOneWidget);
+    expect(find.byType(GlassCornerHandle), findsNWidgets(4));
+    expect(
+      find.byType(GlassBlinkRim),
+      findsNWidgets(find.byType(GlassCircleButton).evaluate().length),
+    );
+    expect(_key('today-add'), findsOneWidget);
+
+    await tester.tap(_key('glass-bar-button-today-done'));
+    await tester.pumpAndSettle();
+    expect(_key('today-edit-hint'), findsNothing);
+    expect(_key('glass-bar-button-sync'), findsOneWidget);
+
+    await _edit(tester);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(_key('today-edit-hint'), findsNothing);
+    expect(_key('summary-grades'), findsOneWidget);
+
+    // Another tab ends it too.
+    await _edit(tester);
+    controller.selectTab(2);
+    await tester.pumpAndSettle();
+    controller.selectTab(0);
+    await tester.pumpAndSettle();
+    expect(_key('today-edit-hint'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await _done(tester, controller);
+  });
+
+  testWidgets('«−» takes a tile or a block away at once, and it stays away', (
+    tester,
+  ) async {
+    final controller = await _pump(tester);
+    await _edit(tester);
+
+    await tester.tap(_key('today-remove-tile-messages'));
+    await tester.pumpAndSettle();
+    expect(_key('today-edit-tile-messages'), findsNothing);
+    expect(controller.showsTodayTile(TodayTile.messages), isFalse);
+    expect(await AppRepository().loadTodayTiles(), controller.todayTiles);
+
+    await tester.tap(_key('today-remove-block-homework'));
+    await tester.pumpAndSettle();
+    expect(_key('today-edit-block-homework'), findsNothing);
+    expect(controller.todayLayout.shows(TodayBlock.homework), isFalse);
+
+    // The tile left alone in its row has the other half free.
+    expect(_key('today-free-lucky'), findsOneWidget);
+    expect(find.text('Free'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await _done(tester, controller);
+  });
+
+  testWidgets('a tile carried to another place stays there, and nothing '
+      'else can be touched meanwhile', (tester) async {
+    final controller = await _pump(tester);
+    await _edit(tester);
+    expect(_order(controller).first, TodayTile.grades);
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(_key('today-edit-tile-grades')),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await gesture.moveBy(const Offset(0, 8));
+    await tester.pump();
+    // No «−» and no corner anywhere while it is carried.
+    expect(find.byType(GlassCircleButton), findsNothing);
+    expect(find.byType(GlassCornerHandle), findsNothing);
+    expect(_key('today-lifted'), findsOneWidget);
+
+    await gesture.moveTo(tester.getCenter(_key('today-edit-tile-lucky')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(_order(controller).last, TodayTile.grades);
+    expect(find.byType(GlassCornerHandle), findsNWidgets(4));
+    expect(tester.takeException(), isNull);
+    await _done(tester, controller);
+  });
+
+  testWidgets('a bar carried below another stays there', (tester) async {
+    final controller = await _pump(tester);
+    await _edit(tester);
+    List<TodayBlock> shown() => controller.todayLayout.visible.toList();
+    expect(
+      shown().indexOf(TodayBlock.homework),
+      lessThan(shown().indexOf(TodayBlock.events)),
+    );
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(_key('today-edit-block-homework')),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await gesture.moveBy(const Offset(0, 8));
+    await tester.pump();
+    await gesture.moveTo(
+      tester.getCenter(_key('today-edit-block-events')) + const Offset(0, 20),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(
+      shown().indexOf(TodayBlock.homework),
+      greaterThan(shown().indexOf(TodayBlock.events)),
+    );
+    expect(tester.takeException(), isNull);
+    await _done(tester, controller);
+  });
+
+  testWidgets('the corner pulled out makes a tile wide, and says so', (
+    tester,
+  ) async {
+    final controller = await _pump(tester);
+    await _edit(tester);
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(_key('today-resize-attendance')),
+    );
+    await tester.pump();
+    for (var step = 0; step < 6; step++) {
+      await gesture.moveBy(const Offset(25, 0));
+      await tester.pump();
+    }
+    expect(_key('today-stretching'), findsOneWidget);
+    expect(
+      find.descendant(of: _key('today-size-chip'), matching: find.text('Wide')),
+      findsOneWidget,
+    );
+    expect(find.text('2 of 3'), findsOneWidget);
+    // Only the corner under the finger shows.
+    expect(find.byType(GlassCornerHandle), findsOneWidget);
+    expect(find.byType(GlassCircleButton), findsNothing);
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(controller.todayTiles.sizeOf(TodayTile.attendance), TileSize.wide);
+    expect(_key('today-stretching'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await _done(tester, controller);
+  });
+
+  testWidgets('a tapped tile offers its sizes; the lucky number is never '
+      'large', (tester) async {
+    final controller = await _pump(tester);
+    await _edit(tester);
+
+    await tester.tap(_key('today-edit-tile-lucky'));
+    await tester.pumpAndSettle();
+    expect(_key('today-size-sheet'), findsOneWidget);
+    expect(_key('tile-size-small'), findsOneWidget);
+    expect(_key('tile-size-wide'), findsOneWidget);
+    expect(_key('tile-size-large'), findsNothing);
+    await tester.tap(_key('tile-size-wide'));
+    await tester.pumpAndSettle();
+    expect(controller.todayTiles.sizeOf(TodayTile.lucky), TileSize.wide);
+
+    await tester.tap(_key('today-edit-tile-grades'));
+    await tester.pumpAndSettle();
+    expect(_key('tile-size-large'), findsOneWidget);
+    await tester.tap(_key('tile-remove'));
+    await tester.pumpAndSettle();
+    expect(controller.showsTodayTile(TodayTile.grades), isFalse);
+    // Still arranging.
+    expect(_key('today-edit-hint'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await _done(tester, controller);
+  });
+
+  testWidgets('the gallery puts back tiles and blocks, last', (tester) async {
+    final controller = await _pump(tester);
+    await _edit(tester);
+    await tester.tap(_key('today-remove-tile-attendance'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(_key('today-add'));
+    await tester.pumpAndSettle();
+    expect(_key('today-gallery'), findsOneWidget);
+    expect(_key('today-gallery-tile-attendance'), findsOneWidget);
+    expect(_key('today-gallery-tile-grades'), findsNothing);
+    // A student's gallery has no parent's blocks.
+    expect(_key('today-gallery-block-grades'), findsOneWidget);
+    expect(_key('today-gallery-block-meetings'), findsNothing);
+
+    await tester.enterText(_key('today-gallery-search'), 'recent');
+    await tester.pumpAndSettle();
+    expect(_key('today-gallery-tile-attendance'), findsNothing);
+    expect(_key('today-gallery-block-grades'), findsOneWidget);
+    await tester.tap(_key('today-gallery-block-grades'));
+    await tester.pumpAndSettle();
+    expect(controller.todayLayout.blocks.last, (
+      block: TodayBlock.grades,
+      visible: true,
+    ));
+    expect(_key('today-edit-block-grades'), findsOneWidget);
+
+    await tester.tap(_key('today-add'));
+    await tester.pumpAndSettle();
+    await tester.tap(_key('today-gallery-tile-attendance'));
+    await tester.pumpAndSettle();
+    expect(controller.showsTodayTile(TodayTile.attendance), isTrue);
+    expect(_order(controller).last, TodayTile.attendance);
+    expect(tester.takeException(), isNull);
+    await _done(tester, controller);
+  });
+
+  testWidgets('every edge blinks on one beat, and stays lit for less motion', (
+    tester,
+  ) async {
+    final controller = await _pump(tester, animate: true);
+    await _edit(tester, settle: false);
+    final fades = [
+      for (final rim in find.byType(GlassBlinkRim).evaluate())
+        tester.widget<FadeTransition>(
+          find
+              .descendant(
+                of: find.byWidget(rim.widget),
+                matching: find.byType(FadeTransition),
+              )
+              .first,
+        ),
+    ];
+    expect(fades.length, greaterThan(4));
+    expect(fades.map((fade) => fade.opacity).toSet(), hasLength(1));
+    final before = fades.first.opacity.value;
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(fades.first.opacity.value, isNot(before));
+    await tester.tap(_key('glass-bar-button-today-done'));
+    for (var frame = 0; frame < 10; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(_key('today-edit-hint'), findsNothing);
+    await _done(tester, controller);
+
+    final still = await _pump(tester);
+    await _edit(tester);
+    final fade = tester.widget<FadeTransition>(
+      find
+          .descendant(
+            of: find.byType(GlassBlinkRim).first,
+            matching: find.byType(FadeTransition),
+          )
+          .first,
+    );
+    expect(fade.opacity.value, 1);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(fade.opacity.value, 1);
+    await _done(tester, still);
+  });
+
+  testWidgets('with large text every tile has a row and nothing overflows', (
+    tester,
+  ) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final controller = await _pump(tester);
+    await _edit(tester);
+    expect(find.text('Free'), findsNothing);
+    final grades = tester.getRect(_key('today-edit-tile-grades'));
+    final attendance = tester.getRect(_key('today-edit-tile-attendance'));
+    expect(attendance.top, greaterThan(grades.bottom));
+    expect(tester.takeException(), isNull);
+    await _done(tester, controller);
+  });
+
+  testWidgets('in glass the Today row of settings opens Today arranged', (
+    tester,
+  ) async {
+    final controller = await _pump(tester);
+    controller.selectTab(9);
+    await tester.pumpAndSettle();
+    await tester.tap(_key('settings-today-screen'));
+    await tester.pumpAndSettle();
+    expect(controller.tabIndex, 0);
+    expect(_key('today-edit-hint'), findsOneWidget);
+    expect(_key('today-layout-sheet'), findsNothing);
+    await _done(tester, controller);
+  });
+
+  group('on iOS 26', () {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+
+    /// The views UIKit holds, by identifier.
+    final live = <int, String>{};
+    final created = <String>[];
+
+    setUp(() {
+      live.clear();
+      created.clear();
+      messenger.setMockMethodCallHandler(SystemChannels.platform_views, (
+        call,
+      ) async {
+        if (call.method == 'create') {
+          final arguments = call.arguments as Map;
+          final type = arguments['viewType'] as String;
+          live[arguments['id'] as int] = type;
+          created.add(type);
+        } else if (call.method == 'dispose') {
+          live.remove(call.arguments as int);
+        }
+        return null;
+      });
+    });
+
+    tearDown(
+      () => messenger.setMockMethodCallHandler(
+        SystemChannels.platform_views,
+        null,
+      ),
+    );
+
+    int count(String type) =>
+        live.values.where((value) => value == type).length;
+
+    testWidgets('the «−», the corners and Add are UIKit\'s glass, and go '
+        'while a tile is carried', (tester) async {
+      final controller = await _pump(tester, backend: GlassBackend.uikit);
+      final surfaces = count('siberia/glass_surface');
+      await _edit(tester);
+      expect(count('siberia/glass_shape'), 4);
+      // A «−» for each tile and bar, and Add.
+      expect(
+        count('siberia/glass_surface') - surfaces,
+        find.byType(GlassCircleButton).evaluate().length + 1,
+      );
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(_key('today-edit-tile-messages')),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await gesture.moveBy(const Offset(0, 8));
+      await tester.pump();
+      expect(count('siberia/glass_shape'), 0);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(count('siberia/glass_shape'), 4);
+
+      await _done(tester, controller);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+  });
+}

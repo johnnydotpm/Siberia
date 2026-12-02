@@ -108,6 +108,23 @@ class _TodayState extends State<_Today> {
 
   @override
   Widget build(BuildContext context) {
+    if (_TodayEditScope.editingOf(context)) {
+      return _TodayEditor(widget.controller);
+    }
+    final page = _page(context);
+    final editing = _TodayEditScope.read(context);
+    if (editing == null) return page;
+    // Held anywhere, Today is arranged, as the Home Screen is.
+    return GestureDetector(
+      onLongPress: () {
+        HapticFeedback.mediumImpact();
+        editing.value = true;
+      },
+      child: page,
+    );
+  }
+
+  Widget _page(BuildContext context) {
     final controller = widget.controller;
     final now = DateTime.now();
     final locale = Localizations.localeOf(context).toLanguageTag();

@@ -54,6 +54,7 @@ import 'brand/brand_mark.dart';
 import 'brand/brand_wordmark.dart';
 import 'brand_logo.dart';
 import 'expressive/expressive.dart';
+import 'glass/glass_controls_small.dart';
 import 'glass/glass_items.dart';
 import 'glass/glass_modals.dart';
 import 'glass/glass_picker.dart';
@@ -79,6 +80,7 @@ part 'shell/today_summary.dart';
 part 'shell/today_layout_sheet.dart';
 part 'shell/today_glass.dart';
 part 'shell/today_tiles.dart';
+part 'shell/today_edit.dart';
 part 'shell/timetable.dart';
 part 'shell/timetable_views.dart';
 part 'shell/grades.dart';
@@ -146,11 +148,15 @@ class _AppShellState extends State<AppShell> {
   /// The folder of messages open; the glass bar is titled after it.
   final _messagesFolder = ValueNotifier(_MessageFolder.inbox);
 
+  /// Whether the glass Today is being arranged.
+  final _todayEditing = ValueNotifier(false);
+
   /// Everything the shell is drawn from.
   late final _changes = Listenable.merge([
     widget.controller,
     _selection,
     _messagesFolder,
+    _todayEditing,
   ]);
 
   AppController get controller => widget.controller;
@@ -161,6 +167,7 @@ class _AppShellState extends State<AppShell> {
     _titleScroll.dispose();
     _selection.dispose();
     _messagesFolder.dispose();
+    _todayEditing.dispose();
     super.dispose();
   }
 
@@ -279,6 +286,15 @@ class _AppShellState extends State<AppShell> {
           _pages.clear();
         }
         final current = controller.tabIndex;
+        // Today is arranged on a phone in glass, and only while it shows.
+        final canEdit = glass && !wide;
+        final editing =
+            canEdit && current == _Pages.today && _todayEditing.value;
+        if (_todayEditing.value && !editing) {
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => _todayEditing.value = false,
+          );
+        }
         final pages = [
           for (var index = 0; index < _pageCount; index++)
             index == current
@@ -293,39 +309,42 @@ class _AppShellState extends State<AppShell> {
             days: controller.snapshot.freeDays,
             child: _ControllerScope(
               controller: controller,
-              child: _SelectionScope(
-                selection: _selection,
-                hosted: !wide,
-                folder: _messagesFolder,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    NotificationListener<ScrollNotification>(
-                      onNotification: _onScroll,
-                      // Pages fade through one another, as Material's
-                      // navigation bar asks; glass switches at once, as
-                      // iOS does.
-                      child: _TabSwitch(
-                        index: current,
-                        animate: !glass,
-                        children: pages,
-                      ),
-                    ),
-                    // Under the top bar, over the page.
-                    Positioned(
-                      top: 0,
-                      left: _Space.page,
-                      right: _Space.page,
-                      child: Builder(
-                        builder: (context) => Padding(
-                          padding: EdgeInsets.only(
-                            top: MediaQuery.paddingOf(context).top + 8,
-                          ),
-                          child: Center(child: _SyncNewsBanner(controller)),
+              child: _TodayEditScope(
+                editing: canEdit ? _todayEditing : null,
+                child: _SelectionScope(
+                  selection: _selection,
+                  hosted: !wide,
+                  folder: _messagesFolder,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      NotificationListener<ScrollNotification>(
+                        onNotification: _onScroll,
+                        // Pages fade through one another, as Material's
+                        // navigation bar asks; glass switches at once, as
+                        // iOS does.
+                        child: _TabSwitch(
+                          index: current,
+                          animate: !glass,
+                          children: pages,
                         ),
                       ),
-                    ),
-                  ],
+                      // Under the top bar, over the page.
+                      Positioned(
+                        top: 0,
+                        left: _Space.page,
+                        right: _Space.page,
+                        child: Builder(
+                          builder: (context) => Padding(
+                            padding: EdgeInsets.only(
+                              top: MediaQuery.paddingOf(context).top + 8,
+                            ),
+                            child: Center(child: _SyncNewsBanner(controller)),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -393,7 +412,17 @@ class _AppShellState extends State<AppShell> {
             actionBar: picking == null
                 ? null
                 : _glassSelectionActions(context, picking),
-            actions: picking != null
+            actions: editing
+                ? [
+                    GlassBarButton(
+                      id: 'today-done',
+                      symbol: GlassSymbol.checkmark,
+                      label: context.tr('timeDone'),
+                      prominent: true,
+                      onPressed: () => _todayEditing.value = false,
+                    ),
+                  ]
+                : picking != null
                 ? [
                     GlassBarButton(
                       id: 'selection-all',
