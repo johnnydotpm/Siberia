@@ -678,8 +678,10 @@ class _MessagesTodayTile extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(
-                width: 96,
+              // As wide as its label, which is one long word in some
+              // languages and must not break inside it.
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 96, maxWidth: 140),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

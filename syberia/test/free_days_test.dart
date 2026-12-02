@@ -146,7 +146,10 @@ void main() {
   testWidgets('an absent teacher is said to be, in the card and the sheet', (
     tester,
   ) async {
-    final start = DateTime(_now.year, _now.month, _now.day, 8);
+    // Hours that are not now: a lesson on shows the time left, not who
+    // teaches it.
+    final first = _now.hour >= 12 ? 7 : 14;
+    final start = DateTime(_now.year, _now.month, _now.day, first);
     Lesson lesson(String id, String teacher, int hour) => Lesson(
       id: id,
       subject: 'Fizyka',
@@ -160,7 +163,7 @@ void main() {
       _snapshot(
         lessons: [
           lesson('absent', 'Nauczyciel Testowy', 0),
-          // After the absence ends at 9:00.
+          // After the absence ends, an hour after the first lesson.
           lesson('back', 'Nauczyciel Testowy', 2),
           lesson('other', 'Inny Nauczyciel', 1),
         ],
@@ -172,7 +175,7 @@ void main() {
             from: _day(0),
             to: _day(0),
             teacher: 'Nauczyciel Testowy',
-            timeTo: 9 * 60,
+            timeTo: (first + 1) * 60,
           ),
         ],
       ),
