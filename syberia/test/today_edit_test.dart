@@ -195,6 +195,27 @@ void main() {
     tester.platformDispatcher.clearTextScaleFactorTestValue();
   });
 
+  testWidgets('a large tile is two rows tall, with little to show too', (
+    tester,
+  ) async {
+    final controller = await _pump(tester);
+    await _edit(tester);
+    await tester.tap(_key('today-edit-tile-messages'));
+    await tester.pumpAndSettle();
+    await tester.tap(_key('tile-size-large'));
+    await tester.pumpAndSettle();
+    await tester.tap(_key('glass-bar-button-today-done'));
+    await tester.pumpAndSettle();
+
+    // Nothing is unread, and the tile is still large.
+    final small = tester.getSize(_key('summary-absences')).height;
+    final large = tester.getSize(_key('summary-messages')).height;
+    expect(small, greaterThanOrEqualTo(104));
+    expect(large, greaterThanOrEqualTo(104 * 2 + 12));
+    expect(tester.takeException(), isNull);
+    await _done(tester, controller);
+  });
+
   testWidgets('a tile carried to another place stays there, and nothing '
       'else can be touched meanwhile', (tester) async {
     final controller = await _pump(tester);

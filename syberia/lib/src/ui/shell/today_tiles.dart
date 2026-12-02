@@ -133,9 +133,28 @@ class _TileFacts {
   }
 }
 
+/// The least height of a small or wide tile: a row of the grid. A large
+/// tile takes two rows and the gap between them, whatever it has to show.
+const double _tileRowHeight = 104;
+
 /// [item] as a tile of its size. [onTap] stands in for opening the page the
 /// tile is of, as in edit mode.
 Widget _todayTile(
+  BuildContext context,
+  _TileFacts facts,
+  _TileItem item, {
+  VoidCallback? onTap,
+  Key? key,
+}) => ConstrainedBox(
+  constraints: BoxConstraints(
+    minHeight: item.size == TileSize.large
+        ? _tileRowHeight * 2 + 12
+        : _tileRowHeight,
+  ),
+  child: _tileOf(context, facts, item, onTap: onTap, key: key),
+);
+
+Widget _tileOf(
   BuildContext context,
   _TileFacts facts,
   _TileItem item, {
