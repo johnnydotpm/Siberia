@@ -20,11 +20,10 @@ List<_TileItem> _shownTiles(
         (tile: entry.tile, number: null, size: entry.size),
 ];
 
-/// The figures as tiles of the sizes the user chose, two small ones to a
-/// row: the average, attendance, the unread messages and the lucky number.
-/// Every tile has a row of its own with large text. A small one left alone
-/// in its row keeps its half, the left one or the right one where it was
-/// put, and the other half stays empty.
+/// The figures as tiles of the sizes and on the places the user chose, in
+/// two columns: the average, attendance, the unread messages and the lucky
+/// number. A place left free stays empty. Every tile has a row of its own
+/// with large text.
 class _GlassWidgets extends StatelessWidget {
   const _GlassWidgets(this.controller, {required this.items});
   final AppController controller;
@@ -34,45 +33,232 @@ class _GlassWidgets extends StatelessWidget {
   Widget build(BuildContext context) {
     final facts = _TileFacts(controller, DateTime.now());
     final oneColumn = _glassLargeText(context);
-    final placed = controller.todayTiles;
-    final rows = packTiles(
-      [for (final item in items) (item, item.size)],
+    final places = _tilePlaces(
+      items,
+      controller.todayTiles.spots,
       oneColumn: oneColumn,
-      right: (item) => placed.right.contains(item.tile),
     );
-    return Column(
+    return _TileGrid(
       key: const ValueKey('today-widgets'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: _spaced([
-        for (final row in rows)
-          if (row.second case final second?)
-            // The two of a row as tall as the taller.
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: _todayTile(context, facts, row.first)),
-                  const SizedBox(width: 12),
-                  Expanded(child: _todayTile(context, facts, second)),
-                ],
-              ),
-            )
-          else if (row.size == TileSize.small && !oneColumn)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (row.right) const Spacer(),
-                if (row.right) const SizedBox(width: 12),
-                Expanded(child: _todayTile(context, facts, row.first)),
-                if (!row.right) const SizedBox(width: 12),
-                if (!row.right) const Spacer(),
-              ],
-            )
-          else
-            _todayTile(context, facts, row.first),
-      ], 12),
+      oneColumn: oneColumn,
+      children: [
+        for (final place in places)
+          _GridCell(
+            spot: place.spot,
+            size: place.size,
+            child: _todayTile(context, facts, place.tile),
+          ),
+      ],
     );
   }
+}
+
+/// Where [items] stand: on their [spots], a second lucky number after the
+/// others. With [oneColumn] each has a row, in the order they are read in.
+List<TilePlace<_TileItem>> _tilePlaces(
+  List<_TileItem> items,
+  Map<TodayTile, TileSpot> spots, {
+  bool oneColumn = false,
+  bool compact = true,
+}) {
+  final seen = <TodayTile>{};
+  final places = arrangeTiles([
+    for (final item in items)
+      (item, item.size, seen.add(item.tile) ? spots[item.tile] : null),
+  ], compact: compact);
+  return oneColumn ? _inOneColumn(places) : places;
+}
+
+/// [places] in the order they are read in, each on a row of its own.
+List<TilePlace<T>> _inOneColumn<T>(List<TilePlace<T>> places) {
+  var row = 0;
+  return [
+    for (final place in places)
+      (
+        tile: place.tile,
+        size: place.size,
+        spot: (column: 0, row: (row += place.size.rows) - place.size.rows),
+      ),
+  ];
+}
+
+const double _tileGridGap = 12;
+
+/// Where a child of a [_TileGrid] stands.
+class _TileGridData extends ContainerBoxParentData<RenderBox> {
+  TileSpot spot = (column: 0, row: 0);
+  TileSize size = TileSize.small;
+}
+
+/// Puts its child on [spot] of a [_TileGrid], taking the cells of [size].
+class _GridCell extends ParentDataWidget<_TileGridData> {
+  const _GridCell({
+    required this.spot,
+    required this.size,
+    required super.child,
+    super.key,
+  });
+
+  final TileSpot spot;
+  final TileSize size;
+
+  @override
+  void applyParentData(RenderObject renderObject) {
+    final data = renderObject.parentData! as _TileGridData;
+    if (data.spot == spot && data.size == size) return;
+    data
+      ..spot = spot
+      ..size = size;
+    renderObject.parent?.markNeedsLayout();
+  }
+
+  @override
+  Type get debugTypicalAncestorWidgetClass => _TileGrid;
+}
+
+/// Tiles in two columns. A row is as tall as the tallest tile of one row
+/// in it, and [_tileRowHeight] at least; a tile of two rows takes both and
+/// the gap between, and makes the second taller if it needs to be. With
+/// [oneColumn] every tile is as wide as the grid.
+class _TileGrid extends MultiChildRenderObjectWidget {
+  const _TileGrid({required super.children, this.oneColumn = false, super.key});
+
+  final bool oneColumn;
+
+  @override
+  _RenderTileGrid createRenderObject(BuildContext context) =>
+      _RenderTileGrid(oneColumn);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderTileGrid renderObject) =>
+      renderObject.oneColumn = oneColumn;
+}
+
+class _RenderTileGrid extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _TileGridData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _TileGridData> {
+  _RenderTileGrid(this._oneColumn);
+
+  bool _oneColumn;
+  bool get oneColumn => _oneColumn;
+  set oneColumn(bool value) {
+    if (value == _oneColumn) return;
+    _oneColumn = value;
+    markNeedsLayout();
+  }
+
+  /// The top and the height of each row, as last laid out.
+  List<double> _tops = const [];
+  List<double> _heights = const [];
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _TileGridData) child.parentData = _TileGridData();
+  }
+
+  double _columnWidth(double width) =>
+      oneColumn ? width : (width - _tileGridGap) / 2;
+
+  double _widthOf(_TileGridData data, double width) =>
+      oneColumn || data.size.columns == 2 ? width : _columnWidth(width);
+
+  /// The rows' heights, each child measured by [measure].
+  List<double> _rows(
+    double width,
+    Size Function(RenderBox child, BoxConstraints constraints) measure,
+  ) {
+    var count = 0;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      final data = child.parentData! as _TileGridData;
+      count = math.max(count, data.spot.row + data.size.rows);
+    }
+    final heights = List<double>.filled(count, _tileRowHeight);
+    BoxConstraints loose(_TileGridData data) =>
+        BoxConstraints.tightFor(width: _widthOf(data, width));
+    for (final rows in const [1, 2]) {
+      for (var child = firstChild; child != null; child = childAfter(child)) {
+        final data = child.parentData! as _TileGridData;
+        if (data.size.rows != rows) continue;
+        final needs = measure(child, loose(data)).height;
+        final row = data.spot.row;
+        if (rows == 1) {
+          heights[row] = math.max(heights[row], needs);
+        } else {
+          final has = heights[row] + _tileGridGap + heights[row + 1];
+          if (needs > has) heights[row + 1] += needs - has;
+        }
+      }
+    }
+    return heights;
+  }
+
+  static double _total(List<double> heights) => heights.isEmpty
+      ? 0
+      : heights.reduce((a, b) => a + b) + _tileGridGap * (heights.length - 1);
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final heights = _rows(
+      constraints.maxWidth,
+      ChildLayoutHelper.dryLayoutChild,
+    );
+    return constraints.constrain(Size(constraints.maxWidth, _total(heights)));
+  }
+
+  @override
+  void performLayout() {
+    final width = constraints.maxWidth;
+    final heights = _rows(width, ChildLayoutHelper.layoutChild);
+    final tops = <double>[];
+    var top = 0.0;
+    for (final height in heights) {
+      tops.add(top);
+      top += height + _tileGridGap;
+    }
+    _tops = tops;
+    _heights = heights;
+    final column = _columnWidth(width);
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      final data = child.parentData! as _TileGridData;
+      final row = data.spot.row;
+      final height = data.size.rows == 2
+          ? heights[row] + _tileGridGap + heights[row + 1]
+          : heights[row];
+      child.layout(
+        BoxConstraints.tightFor(width: _widthOf(data, width), height: height),
+      );
+      data.offset = Offset(
+        oneColumn ? 0 : data.spot.column * (column + _tileGridGap),
+        tops[row],
+      );
+    }
+    size = constraints.constrain(Size(width, _total(heights)));
+  }
+
+  /// The cell [local] falls in. Below the last row the rows go on, as tall
+  /// as the least.
+  TileSpot cellAt(Offset local) {
+    final column = oneColumn || local.dx < size.width / 2 ? 0 : 1;
+    for (var row = 0; row < _tops.length; row++) {
+      if (local.dy < _tops[row] + _heights[row] + _tileGridGap / 2) {
+        return (column: column, row: row);
+      }
+    }
+    final past = local.dy - _total(_heights) - _tileGridGap / 2;
+    return (
+      column: column,
+      row: _tops.length + (past / (_tileRowHeight + _tileGridGap)).floor(),
+    );
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
 }
 
 /// What the tiles show, worked out once for all of them.
@@ -153,9 +339,7 @@ Widget _todayTile(
   Key? key,
 }) => ConstrainedBox(
   constraints: BoxConstraints(
-    minHeight: item.size == TileSize.large
-        ? _tileRowHeight * 2 + 12
-        : _tileRowHeight,
+    minHeight: item.size.rows == 2 ? _tileRowHeight * 2 + 12 : _tileRowHeight,
   ),
   child: _tileOf(context, facts, item, onTap: onTap, key: key),
 );
@@ -222,6 +406,38 @@ class _TileCard extends StatelessWidget {
     ),
   );
 }
+
+/// A wide tile's two halves side by side, or a tall one's one above the
+/// other. With [narrowFirst] the first half is as wide as it needs, within
+/// bounds, rather than five elevenths.
+Widget _split(
+  TileSize size, {
+  required Widget first,
+  required Widget second,
+  VoidCallback? onTap,
+  bool narrowFirst = false,
+}) => _TileCard(
+  onTap: onTap,
+  child: size == TileSize.tall
+      ? Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [first, const SizedBox(height: 14), second],
+        )
+      : Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (narrowFirst)
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 96, maxWidth: 140),
+                child: first,
+              )
+            else
+              Expanded(flex: 5, child: first),
+            const SizedBox(width: 16),
+            Expanded(flex: 6, child: second),
+          ],
+        ),
+);
 
 /// The small grey line naming what a tile shows.
 Widget _tileLabel(BuildContext context, String text, {Color? color}) => Text(
@@ -319,46 +535,36 @@ class _GradesTodayTile extends StatelessWidget {
           onTap: onTap,
         );
       case TileSize.wide:
+      case TileSize.tall:
         final subjects = facts.subjects;
         // The two best and the weakest.
         final shown = subjects.length <= 3
             ? subjects
             : [subjects[0], subjects[1], subjects.last];
-        return _TileCard(
+        return _split(
+          size,
           onTap: onTap,
-          child: Row(
+          first: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                flex: 5,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _tileLabel(context, label),
-                    const SizedBox(height: 6),
-                    _tileValue(context, value),
-                    const SizedBox(height: 6),
-                    _GlassGradeSpread(facts.grades, settings: facts.settings),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                flex: 6,
-                child: shown.isEmpty
-                    ? _tileCaption(context, count ?? context.tr('tileNoGrades'))
-                    : Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          for (final (index, item) in shown.indexed) ...[
-                            if (index > 0) const SizedBox(height: 7),
-                            _SubjectLine(item.subject, item.average),
-                          ],
-                        ],
-                      ),
-              ),
+              _tileLabel(context, label),
+              const SizedBox(height: 6),
+              _tileValue(context, value),
+              const SizedBox(height: 6),
+              _GlassGradeSpread(facts.grades, settings: facts.settings),
             ],
           ),
+          second: shown.isEmpty
+              ? _tileCaption(context, count ?? context.tr('tileNoGrades'))
+              : Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (final (index, item) in shown.indexed) ...[
+                      if (index > 0) const SizedBox(height: 7),
+                      _SubjectLine(item.subject, item.average),
+                    ],
+                  ],
+                ),
         );
       case TileSize.large:
         return _TileCard(
@@ -476,68 +682,58 @@ class _AttendanceTodayTile extends StatelessWidget {
           onTap: onTap,
         );
       case TileSize.wide:
+      case TileSize.tall:
         final days = facts.absenceDays.take(2).toList();
-        return _TileCard(
+        return _split(
+          size,
           onTap: onTap,
-          child: Row(
+          first: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                flex: 5,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _tileLabel(context, context.tr('attendanceRate')),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        Flexible(child: _tileValue(context, value)),
-                        if (presence != null) ...[
-                          const SizedBox(width: 8),
-                          _GlassRing(presence),
-                        ],
-                      ],
-                    ),
-                    if (note != null) ...[
-                      const SizedBox(height: 6),
-                      _tileCaption(context, note),
-                    ],
+              _tileLabel(context, context.tr('attendanceRate')),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Flexible(child: _tileValue(context, value)),
+                  if (presence != null) ...[
+                    const SizedBox(width: 8),
+                    _GlassRing(presence),
                   ],
+                ],
+              ),
+              if (note != null) ...[
+                const SizedBox(height: 6),
+                _tileCaption(context, note),
+              ],
+            ],
+          ),
+          second: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                context.tr('tileLastAbsences'),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
-              const SizedBox(width: 16),
-              Expanded(
-                flex: 6,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      context.tr('tileLastAbsences'),
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 7),
-                    if (days.isEmpty)
-                      _tileCaption(context, context.tr('tileNoAbsences'))
-                    else
-                      for (final (index, day) in days.indexed) ...[
-                        if (index > 0) const SizedBox(height: 7),
-                        Text(
-                          '${_shortWeekday(context, day.day)} '
-                          '${_shortDate(context, day.day)} · '
-                          '${day.records.length == 1 ? day.records.first.subject : _lessonCount(context, day.records.length)}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(fontSize: 13),
-                        ),
-                      ],
-                  ],
-                ),
-              ),
+              const SizedBox(height: 7),
+              if (days.isEmpty)
+                _tileCaption(context, context.tr('tileNoAbsences'))
+              else
+                for (final (index, day) in days.indexed) ...[
+                  if (index > 0) const SizedBox(height: 7),
+                  Text(
+                    '${_shortWeekday(context, day.day)} '
+                    '${_shortDate(context, day.day)} · '
+                    '${day.records.length == 1 ? day.records.first.subject : _lessonCount(context, day.records.length)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(fontSize: 13),
+                  ),
+                ],
             ],
           ),
         );
@@ -707,42 +903,34 @@ class _MessagesTodayTile extends StatelessWidget {
           onTap: onTap,
         );
       case TileSize.wide:
+      case TileSize.tall:
         final shown = facts.unread.take(2).toList();
-        return _TileCard(
+        return _split(
+          size,
           onTap: onTap,
-          child: Row(
+          // As wide as its label, which is one long word in some languages
+          // and must not break inside it.
+          narrowFirst: true,
+          first: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // As wide as its label, which is one long word in some
-              // languages and must not break inside it.
-              ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 96, maxWidth: 140),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _tileLabel(context, label),
-                    const SizedBox(height: 6),
-                    _tileValue(context, value),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: shown.isEmpty
-                    ? _tileCaption(context, context.tr('messagesAllRead'))
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          for (final (index, message) in shown.indexed) ...[
-                            if (index > 0) const SizedBox(height: 8),
-                            _tileCaption(context, _from(context, message)),
-                            _subject(context, message),
-                          ],
-                        ],
-                      ),
-              ),
+              _tileLabel(context, label),
+              const SizedBox(height: 6),
+              _tileValue(context, value),
             ],
           ),
+          second: shown.isEmpty
+              ? _tileCaption(context, context.tr('messagesAllRead'))
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final (index, message) in shown.indexed) ...[
+                      if (index > 0) const SizedBox(height: 8),
+                      _tileCaption(context, _from(context, message)),
+                      _subject(context, message),
+                    ],
+                  ],
+                ),
         );
       case TileSize.large:
         final shown = facts.unread.take(3).toList();

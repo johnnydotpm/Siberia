@@ -536,9 +536,20 @@ class TodayLayout {
       blocks.any((entry) => entry.block == block && entry.visible);
 }
 
-/// How much of the tile grid on a glass Today a tile takes: half a row, a
-/// row, or two rows.
-enum TileSize { small, wide, large }
+/// How much of the tile grid on a glass Today a tile takes: a cell, a row,
+/// two cells of a column, or two rows.
+enum TileSize {
+  small,
+  wide,
+  tall,
+  large;
+
+  /// The columns of the grid it takes, of two.
+  int get columns => this == wide || this == large ? 2 : 1;
+
+  /// The rows of the grid it takes.
+  int get rows => this == tall || this == large ? 2 : 1;
+}
 
 /// The figures at the top of a glass Today, each a tile.
 enum TodayTile {
@@ -555,40 +566,61 @@ enum TodayTile {
 
 typedef TodayTileEntry = ({TodayTile tile, TileSize size, bool visible});
 
-/// The order and size of the tiles, and which of them show.
+/// A cell of the tile grid: its column, of two, and its row.
+typedef TileSpot = ({int column, int row});
+
+/// A tile where it stands in the grid, by its top left cell.
+typedef TilePlace<T> = ({T tile, TileSize size, TileSpot spot});
+
+/// The order, size and place of the tiles, and which of them show.
 ///
 /// The grid stands where [TodayBlock.summary] does. The lucky number shows
 /// when [TodayBlock.luckyNumber] does, so the classic designs and the glass
 /// one agree on it; its own flag here is not used.
 class TodayTiles {
-  const TodayTiles(this.tiles, {this.right = const {}});
+  const TodayTiles(this.tiles, {this.spots = const {}});
 
-  static const defaults = TodayTiles([
-    (tile: TodayTile.grades, size: TileSize.small, visible: true),
-    (tile: TodayTile.attendance, size: TileSize.small, visible: true),
-    (tile: TodayTile.messages, size: TileSize.small, visible: true),
-    (tile: TodayTile.lucky, size: TileSize.small, visible: true),
-  ]);
+  static const defaults = TodayTiles(
+    [
+      (tile: TodayTile.grades, size: TileSize.small, visible: true),
+      (tile: TodayTile.attendance, size: TileSize.small, visible: true),
+      (tile: TodayTile.messages, size: TileSize.small, visible: true),
+      (tile: TodayTile.lucky, size: TileSize.small, visible: true),
+    ],
+    spots: {
+      TodayTile.grades: (column: 0, row: 0),
+      TodayTile.attendance: (column: 1, row: 0),
+      TodayTile.messages: (column: 0, row: 1),
+      TodayTile.lucky: (column: 1, row: 1),
+    },
+  );
 
+  /// In the order they are read in, row by row.
   final List<TodayTileEntry> tiles;
 
-  /// The small tiles that were put in the right half of a row they start,
-  /// its left half left empty.
-  final Set<TodayTile> right;
+  /// Where each tile stands, by its top left cell. Two may claim the same
+  /// cells, and one put back may find its place taken: [arrangeTiles] says
+  /// where they end up.
+  final Map<TodayTile, TileSpot> spots;
 
-  /// "name:size" in order, hidden ones prefixed with "-", and ":right"
-  /// after those in [right].
+  /// "name:size:column:row" in order, hidden ones prefixed with "-".
   List<String> encode() => [
     for (final entry in tiles)
       '${entry.visible ? '' : '-'}${entry.tile.name}:${entry.size.name}'
-          '${right.contains(entry.tile) ? ':right' : ''}',
+          '${switch (spots[entry.tile]) {
+            final spot? => ':${spot.column}:${spot.row}',
+            null => '',
+          }}',
   ];
 
   /// Reads [encode]'s output. Unknown names are skipped, a size the tile
   /// does not come in is small, and tiles added in a later version come last,
-  /// small and shown.
+  /// small and shown. Saved before tiles had places, they get the places
+  /// they stood in then: two small ones to a row in their order, one marked
+  /// "right" alone in the right half of a row it started.
   factory TodayTiles.decode(List<String> saved) {
     final tiles = <TodayTileEntry>[];
+    final spots = <TodayTile, TileSpot>{};
     final right = <TodayTile>{};
     for (final item in saved) {
       final hidden = item.startsWith('-');
@@ -608,13 +640,30 @@ class TodayTiles {
         visible: !hidden,
       ));
       if (parts.length > 2 && parts[2] == 'right') right.add(tile.first);
+      if (parts.length > 3) {
+        final column = int.tryParse(parts[2]);
+        final row = int.tryParse(parts[3]);
+        if (column != null && row != null && column >= 0 && row >= 0) {
+          spots[tile.first] = (column: column.clamp(0, 1), row: row);
+        }
+      }
     }
+    final placed = spots.isNotEmpty;
     for (final tile in TodayTile.values) {
       if (!tiles.any((entry) => entry.tile == tile)) {
         tiles.add((tile: tile, size: TileSize.small, visible: true));
       }
     }
-    return TodayTiles(List.unmodifiable(tiles), right: Set.unmodifiable(right));
+    if (!placed) {
+      spots.addAll({
+        for (final place in _packed([
+          for (final entry in tiles)
+            if (entry.visible) (entry.tile, entry.size),
+        ], right: right.contains))
+          place.tile: place.spot,
+      });
+    }
+    return TodayTiles(List.unmodifiable(tiles), spots: Map.unmodifiable(spots));
   }
 
   TileSize sizeOf(TodayTile tile) =>
@@ -623,46 +672,102 @@ class TodayTiles {
   bool flagOf(TodayTile tile) =>
       tiles.firstWhere((entry) => entry.tile == tile).visible;
 
-  Set<TodayTile> _rightWith(TodayTile tile, bool stands) =>
-      Set.unmodifiable(stands ? {...right, tile} : ({...right}..remove(tile)));
+  /// The shown tiles where they stand. Unless [compact], rows left empty
+  /// stay.
+  List<TilePlace<TodayTile>> standing(
+    bool Function(TodayTile tile) shows, {
+    bool compact = true,
+  }) => arrangeTiles([
+    for (final entry in tiles)
+      if (shows(entry.tile)) (entry.tile, entry.size, spots[entry.tile]),
+  ], compact: compact);
 
-  TodayTiles _map(
+  TodayTiles _map(TodayTile tile, TodayTileEntry Function(TodayTileEntry) to) =>
+      TodayTiles(
+        List.unmodifiable([
+          for (final entry in tiles) entry.tile == tile ? to(entry) : entry,
+        ]),
+        spots: spots,
+      );
+
+  /// [tile] in [size], on its place. With [shows], the tiles it grows over
+  /// make room as [placeTile] has them.
+  TodayTiles resized(
     TodayTile tile,
-    TodayTileEntry Function(TodayTileEntry) to, {
-    Set<TodayTile>? right,
-  }) => TodayTiles(
-    List.unmodifiable([
-      for (final entry in tiles) entry.tile == tile ? to(entry) : entry,
-    ]),
-    right: right ?? this.right,
-  );
-
-  /// A tile that grows past small takes the row from its left edge.
-  TodayTiles resized(TodayTile tile, TileSize size) {
+    TileSize size, {
+    bool Function(TodayTile tile)? shows,
+  }) {
     final to = tile.sizes.contains(size) ? size : sizeOf(tile);
-    return _map(
+    final next = _map(
       tile,
       (entry) => (tile: tile, size: to, visible: entry.visible),
-      right: to == TileSize.small ? right : _rightWith(tile, false),
     );
+    if (shows == null || !shows(tile)) return next;
+    final grid = standing(shows, compact: false);
+    final at = grid.where((place) => place.tile == tile).firstOrNull;
+    if (at == null) return next;
+    return next.arranged(placeTile(grid, tile, at.spot, size: to));
   }
 
   TodayTiles withVisible(TodayTile tile, bool visible) =>
       _map(tile, (entry) => (tile: tile, size: entry.size, visible: visible));
 
-  /// [tile] taken out and put back right before [before], or last when
-  /// [before] is null; in the right half of its row when [right].
-  TodayTiles moved(TodayTile tile, {TodayTile? before, bool right = false}) {
-    final placed = _rightWith(tile, right);
-    if (tile == before) return TodayTiles(tiles, right: placed);
-    final entry = tiles.firstWhere((entry) => entry.tile == tile);
-    final rest = [...tiles]..remove(entry);
-    final at = before == null
-        ? rest.length
-        : rest.indexWhere((entry) => entry.tile == before);
-    rest.insert(at < 0 ? rest.length : at, entry);
-    return TodayTiles(List.unmodifiable(rest), right: placed);
+  /// The tiles of [grid] on its places, rows left empty taken out, in the
+  /// order they are read in. Tiles not in it keep theirs.
+  TodayTiles arranged(List<TilePlace<TodayTile>> grid) {
+    final compact = arrangeTiles([
+      for (final place in grid) (place.tile, place.size, place.spot),
+    ]);
+    final next = {
+      ...spots,
+      for (final place in compact) place.tile: place.spot,
+    };
+    int order(TodayTileEntry entry) => switch (next[entry.tile]) {
+      final spot? => spot.row * 2 + spot.column,
+      null => 1 << 30,
+    };
+    final sorted = [...tiles]
+      ..sort((a, b) {
+        final by = order(a).compareTo(order(b));
+        return by != 0 ? by : tiles.indexOf(a).compareTo(tiles.indexOf(b));
+      });
+    return TodayTiles(List.unmodifiable(sorted), spots: Map.unmodifiable(next));
   }
+
+  /// [tile] put after the tiles [shows] says show, in the first place free
+  /// from there.
+  TodayTiles appended(TodayTile tile, bool Function(TodayTile tile) shows) {
+    final grid = standing((other) => other != tile && shows(other));
+    final last = grid.isEmpty
+        ? -1
+        : grid
+              .map((place) => place.spot.row * 2 + place.spot.column)
+              .reduce((a, b) => a > b ? a : b);
+    final from = last + 1;
+    return arranged([
+      ...grid,
+      (
+        tile: tile,
+        size: sizeOf(tile),
+        spot: _firstFree(grid, sizeOf(tile), (
+          column: from % 2,
+          row: from ~/ 2,
+        )),
+      ),
+    ]);
+  }
+
+  /// The tiles [shows] says show in [order], two small ones to a row: how
+  /// a tile carried with large text, where every tile has a row, is let go.
+  TodayTiles reordered(
+    List<TodayTile> order,
+    bool Function(TodayTile tile) shows,
+  ) => arranged(
+    _packed([
+      for (final tile in order)
+        if (shows(tile)) (tile, sizeOf(tile)),
+    ]),
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -672,60 +777,170 @@ class TodayTiles {
         for (var index = 0; index < tiles.length; index++)
           other.tiles[index] == tiles[index],
       ].every((same) => same) &&
-      other.right.length == right.length &&
-      other.right.containsAll(right);
+      other.spots.length == spots.length &&
+      spots.entries.every((entry) => other.spots[entry.key] == entry.value);
 
   @override
-  int get hashCode =>
-      Object.hash(Object.hashAll(tiles), Object.hashAllUnordered(right));
+  int get hashCode => Object.hash(
+    Object.hashAll(tiles),
+    Object.hashAllUnordered([
+      for (final entry in spots.entries) (entry.key, entry.value),
+    ]),
+  );
 }
 
-/// A row of the tile grid: one wide or large tile, or two small ones of
-/// which the second may be missing. A small one alone stands in the
-/// [right] half or the left one.
-typedef TileRow<T> = ({T first, T? second, TileSize size, bool right});
+Iterable<(int, int)> _cells(TileSpot spot, TileSize size) sync* {
+  for (var row = 0; row < size.rows; row++) {
+    for (var column = 0; column < size.columns; column++) {
+      yield (spot.column + column, spot.row + row);
+    }
+  }
+}
 
-/// Lays [tiles] out in rows of two columns, in their order. A small tile
-/// followed by a wide or a large one stays alone, half its row empty. A
-/// small tile that [right] says stands right and would start a row takes
-/// the right half of it, and the next tile starts the next row. In
-/// [oneColumn] every tile has a row of its own.
-List<TileRow<T>> packTiles<T>(
+/// Where a tile of [size] goes when it cannot go to [spot]: the first place
+/// from there, read row by row, where it overlaps none of [grid].
+TileSpot _firstFree<T>(List<TilePlace<T>> grid, TileSize size, TileSpot spot) {
+  final taken = {for (final place in grid) ..._cells(place.spot, place.size)};
+  var column = size.columns == 2 ? 0 : spot.column.clamp(0, 1);
+  var row = spot.row < 0 ? 0 : spot.row;
+  while (true) {
+    final at = (column: column, row: row);
+    if (_cells(at, size).every((cell) => !taken.contains(cell))) return at;
+    if (column == 0 && size.columns == 1) {
+      column = 1;
+    } else {
+      column = 0;
+      row++;
+    }
+  }
+}
+
+/// [tiles] in their order, two small ones to a row, the way they stood
+/// before tiles had places: each on the first free place after the one
+/// before it. One [right] says stands right takes the right half of a row
+/// it would start.
+List<TilePlace<T>> _packed<T>(
   List<(T, TileSize)> tiles, {
-  bool oneColumn = false,
   bool Function(T tile)? right,
 }) {
-  final rows = <TileRow<T>>[];
-  T? waiting;
-  void flush() {
-    if (waiting case final first?) {
-      rows.add((
-        first: first,
-        second: null,
-        size: TileSize.small,
-        right: false,
-      ));
-      waiting = null;
-    }
-  }
-
+  final places = <TilePlace<T>>[];
+  var next = (column: 0, row: 0);
   for (final (tile, size) in tiles) {
-    if (size != TileSize.small) {
-      flush();
-      rows.add((first: tile, second: null, size: size, right: false));
-    } else if (oneColumn) {
-      rows.add((first: tile, second: null, size: size, right: false));
-    } else if (waiting case final first?) {
-      rows.add((first: first, second: tile, size: size, right: false));
-      waiting = null;
-    } else if (right?.call(tile) ?? false) {
-      rows.add((first: tile, second: null, size: size, right: true));
-    } else {
-      waiting = tile;
+    if (next.column == 0 && size.columns == 1 && (right?.call(tile) ?? false)) {
+      next = (column: 1, row: next.row);
+    }
+    final spot = _firstFree(places, size, next);
+    places.add((tile: tile, size: size, spot: spot));
+    final after = spot.row * 2 + spot.column + size.columns;
+    next = (column: after % 2, row: after ~/ 2);
+  }
+  return arrangeTiles([
+    for (final place in places) (place.tile, place.size, place.spot),
+  ]);
+}
+
+/// Lays [tiles] out in the grid of two columns: each on its place, or when
+/// that is taken or has no place, on the first free one after it, read row
+/// by row. Those without a place come after the others, in their order. A
+/// wide or large tile starts in the left column. Rows that are left empty
+/// are taken out, unless not [compact].
+List<TilePlace<T>> arrangeTiles<T>(
+  List<(T, TileSize, TileSpot?)> tiles, {
+  bool compact = true,
+}) {
+  int order(TileSpot spot) => spot.row * 2 + spot.column;
+  final placed =
+      [
+        for (final (index, (tile, size, spot)) in tiles.indexed)
+          if (spot != null) (index, tile, size, spot),
+      ]..sort((a, b) {
+        final by = order(a.$4).compareTo(order(b.$4));
+        return by != 0 ? by : a.$1.compareTo(b.$1);
+      });
+  final grid = <TilePlace<T>>[];
+  for (final (_, tile, size, spot) in placed) {
+    grid.add((tile: tile, size: size, spot: _firstFree(grid, size, spot)));
+  }
+  for (final (tile, size, spot) in tiles) {
+    if (spot != null) continue;
+    final last = grid.isEmpty
+        ? -1
+        : grid
+              .map((place) => order(place.spot))
+              .reduce((a, b) => a > b ? a : b);
+    final from = (column: (last + 1) % 2, row: (last + 1) ~/ 2);
+    grid.add((tile: tile, size: size, spot: _firstFree(grid, size, from)));
+  }
+  var result = grid;
+  if (compact) {
+    final used = {
+      for (final place in grid)
+        for (var row = 0; row < place.size.rows; row++) place.spot.row + row,
+    }.toList()..sort();
+    final index = {for (final (at, row) in used.indexed) row: at};
+    result = [
+      for (final place in grid)
+        (
+          tile: place.tile,
+          size: place.size,
+          spot: (column: place.spot.column, row: index[place.spot.row]!),
+        ),
+    ];
+  }
+  return result..sort((a, b) => order(a.spot).compareTo(order(b.spot)));
+}
+
+/// [grid] with [tile] put at [spot], in [size] when given. A tile of the
+/// same size standing there trades places with it; any other it covers
+/// goes to the first free place after its own. Rows are kept as they are.
+List<TilePlace<T>> placeTile<T>(
+  List<TilePlace<T>> grid,
+  T tile,
+  TileSpot spot, {
+  TileSize? size,
+}) {
+  final moving = grid.firstWhere((place) => place.tile == tile);
+  final to = size ?? moving.size;
+  final at = (
+    column: to.columns == 2 ? 0 : spot.column.clamp(0, 1),
+    row: spot.row < 0 ? 0 : spot.row,
+  );
+  final covered = _cells(at, to).toSet();
+  final others = [
+    for (final place in grid)
+      if (place.tile != tile) place,
+  ];
+  final hit = [
+    for (final place in others)
+      if (_cells(place.spot, place.size).any(covered.contains)) place,
+  ];
+  final kept = [
+    for (final place in others)
+      if (!hit.contains(place)) place,
+  ];
+  final result = [...kept, (tile: tile, size: to, spot: at)];
+  if (hit.length == 1 &&
+      hit.single.size == to &&
+      size == null &&
+      !_cells(moving.spot, to).any(covered.contains)) {
+    // The two trade places.
+    result.add((
+      tile: hit.single.tile,
+      size: hit.single.size,
+      spot: moving.spot,
+    ));
+  } else {
+    for (final place in hit) {
+      result.add((
+        tile: place.tile,
+        size: place.size,
+        spot: _firstFree(result, place.size, place.spot),
+      ));
     }
   }
-  flush();
-  return rows;
+  return arrangeTiles([
+    for (final place in result) (place.tile, place.size, place.spot),
+  ], compact: false);
 }
 
 /// How grades turn into numbers for the average: what a "+" adds, what a

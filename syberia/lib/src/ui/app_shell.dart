@@ -18,10 +18,15 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart' show timeDilation;
 import 'package:flutter/rendering.dart'
     show
+        BoxHitTestResult,
         BoxParentData,
+        ChildLayoutHelper,
+        ContainerBoxParentData,
+        ContainerRenderObjectMixin,
         OpacityLayer,
         RenderAbstractViewport,
         RenderObjectVisitor,
+        RenderBoxContainerDefaultsMixin,
         RenderProxyBox,
         RenderShiftedBox;
 import 'package:flutter/services.dart';

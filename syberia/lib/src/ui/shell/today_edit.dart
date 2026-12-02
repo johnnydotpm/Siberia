@@ -32,6 +32,7 @@ String _todayTileLabel(TodayTile tile) => switch (tile) {
 String _tileSizeLabel(TileSize size) => switch (size) {
   TileSize.small => 'tileSmall',
   TileSize.wide => 'tileWide',
+  TileSize.tall => 'tileTall',
   TileSize.large => 'tileLarge',
 };
 
@@ -82,15 +83,15 @@ class _TodayEditorState extends State<_TodayEditor> {
   /// What positions are measured against, to move things smoothly.
   final _area = GlobalKey(debugLabel: 'today-edit-area');
   final _grid = GlobalKey(debugLabel: 'today-edit-grid');
+  final _cells = GlobalKey(debugLabel: 'today-edit-cells');
   final _keys = <Object, GlobalKey>{};
   final _handles = <TodayTile, GlobalKey>{};
 
-  /// While a block or a tile is carried: the order it would leave behind.
+  /// While a block is carried: the order it would leave behind.
   List<TodayBlock>? _blocks;
-  List<TodayTile>? _tiles;
 
-  /// While a tile is carried: the small tiles that would stand right.
-  Set<TodayTile>? _right;
+  /// While a tile is carried: the places it would leave the tiles on.
+  List<TilePlace<TodayTile>>? _places;
   Object? _carried;
   Size? _carriedSize;
 
@@ -100,13 +101,21 @@ class _TodayEditorState extends State<_TodayEditor> {
   /// Places swapped a moment ago settle before the next swap.
   final _sinceSwap = Stopwatch();
 
+  /// A move of the carried tile held back by [_swapNow], made once it may
+  /// be, or when the tile is let go.
+  DragTargetDetails<Object>? _heldMove;
+  Timer? _heldTimer;
+
+  @override
+  void dispose() {
+    _heldTimer?.cancel();
+    super.dispose();
+  }
+
   AppController get controller => widget.controller;
 
   /// Whether the «−» and the corners show: not while anything moves.
   bool get _still => _carried == null && _stretch == null;
-
-  bool _standsRight(TodayTile tile) =>
-      (_right ?? controller.todayTiles.right).contains(tile);
 
   GlobalKey _key(Object item) =>
       _keys[item] ??= GlobalKey(debugLabel: 'today-edit-$item');
@@ -152,32 +161,47 @@ class _TodayEditorState extends State<_TodayEditor> {
     ];
   }
 
-  List<_TileItem> _shownTiles(LuckyNumber? number) {
-    final entries = {
-      for (final entry in controller.todayTiles.tiles)
-        if (controller.showsTodayTile(entry.tile)) entry.tile: entry,
-    };
-    final stretch = _stretch;
-    return [
-      for (final tile in _tiles ?? entries.keys)
-        if (entries[tile] case final entry?)
-          (
-            tile: tile,
-            number: tile == TodayTile.lucky ? number : null,
-            size: stretch?.tile == tile ? stretch!.to : entry.size,
-          ),
-    ];
+  /// What is shown for [tile] in [size], the lucky one with [number].
+  _TileItem _itemOf(TodayTile tile, TileSize size, LuckyNumber? number) =>
+      (tile: tile, number: tile == TodayTile.lucky ? number : null, size: size);
+
+  /// Where the shown tiles stand, as they would be let go while one is
+  /// carried or stretched. With [oneColumn] each has a row.
+  List<TilePlace<TodayTile>> _placesNow(bool oneColumn) {
+    if (_places case final carried?) return carried;
+    final List<TilePlace<TodayTile>> grid;
+    if (_stretch case final stretch?) {
+      final at = stretch.grid.where((place) => place.tile == stretch.tile);
+      grid = stretch.to == stretch.from || at.isEmpty
+          ? stretch.grid
+          : placeTile(
+              stretch.grid,
+              stretch.tile,
+              at.first.spot,
+              size: stretch.to,
+            );
+    } else {
+      grid = controller.todayTiles.standing(controller.showsTodayTile);
+    }
+    return oneColumn ? _inOneColumn(grid) : grid;
   }
 
   // Carrying.
 
-  void _carry(Object item, {List<TodayBlock>? blocks, List<TodayTile>? tiles}) {
+  void _carry(
+    Object item, {
+    List<TodayBlock>? blocks,
+    List<TilePlace<TodayTile>>? places,
+  }) {
+    // A new carry waits on no swap of the last one.
+    _sinceSwap
+      ..stop()
+      ..reset();
     setState(() {
       _carried = item;
       _carriedSize = _sizeOf(item);
       _blocks = blocks;
-      _tiles = tiles;
-      _right = tiles == null ? null : {...controller.todayTiles.right};
+      _places = places;
     });
   }
 
@@ -191,69 +215,65 @@ class _TodayEditorState extends State<_TodayEditor> {
     return true;
   }
 
-  /// The carried tile before or after [over], by where it is held unless
-  /// [putBefore] says. It takes its place by the order, on the left of a
-  /// row it starts.
-  void _moveTile(
-    TodayTile over,
-    DragTargetDetails<Object> details, {
-    bool? putBefore,
-  }) {
+  /// The carried tile to the cell under the middle of its first cell,
+  /// wherever the finger holds it; a row below the last is there to take
+  /// it. With large text, where every tile has a row, it goes before or
+  /// after the one there.
+  void _moveTileTo(DragTargetDetails<Object> details, {bool now = false}) {
     final carried = details.data;
-    final order = _tiles;
-    final right = _right;
+    final places = _places;
     final size = _carriedSize;
-    final rect = _rectOf(over);
-    if (carried is! TodayTile || order == null || right == null) return;
-    if (carried == over) return _shiftAlone(carried, details);
-    if (size == null || rect == null) return;
-    final centre = details.offset + size.center(Offset.zero);
-    final dy = centre.dy - rect.center.dy;
-    final before =
-        putBefore ??
-        (dy.abs() > rect.height / 4 ? dy < 0 : centre.dx < rect.center.dx);
-    final next = [...order]..remove(carried);
-    next.insert(next.indexOf(over) + (before ? 0 : 1), carried);
-    if (listEquals(next, order) && !right.contains(carried)) return;
-    if (!_swapNow()) return;
-    HapticFeedback.selectionClick();
-    setState(() {
-      _tiles = next;
-      _right = {...right}..remove(carried);
-    });
-  }
-
-  /// The carried tile over the free half beside [beside]: [beside] itself
-  /// moves there, another tile pairs up with it.
-  void _moveToFree(
-    TodayTile beside,
-    DragTargetDetails<Object> details, {
-    required bool left,
-  }) {
-    if (details.data == beside) return _shiftAlone(beside, details);
-    _moveTile(beside, details, putBefore: left);
-  }
-
-  /// A tile carried within its row, alone in it, takes the half its middle
-  /// is over, wherever the finger holds it.
-  void _shiftAlone(TodayTile carried, DragTargetDetails<Object> details) {
-    final right = _right;
-    final size = _carriedSize;
-    final own = _rectOf(carried);
-    final free = _rectOf(_freeOf(carried));
-    if (right == null || size == null || own == null || free == null) return;
-    final middle = details.offset.dx + size.width / 2;
-    final toRight = middle > (own.center.dx + free.center.dx) / 2;
-    if (right.contains(carried) == toRight || !_swapNow()) return;
-    HapticFeedback.selectionClick();
-    setState(
-      () => _right = toRight
-          ? {...right, carried}
-          : ({...right}..remove(carried)),
+    final cells = _cells.currentContext?.findRenderObject();
+    if (carried is! TodayTile || places == null || size == null) return;
+    if (cells is! _RenderTileGrid || !cells.hasSize) return;
+    final column = cells.oneColumn
+        ? cells.size.width
+        : (cells.size.width - _tileGap) / 2;
+    final point =
+        cells.globalToLocal(details.offset) +
+        Offset(
+          math.min(size.width, column) / 2,
+          math.min(size.height, _tileRowHeight) / 2,
+        );
+    final rows = places.fold(
+      0,
+      (most, place) => math.max(most, place.spot.row + place.size.rows),
     );
+    final cell = cells.cellAt(point);
+    final spot = (column: cell.column, row: cell.row.clamp(0, rows));
+    final List<TilePlace<TodayTile>> next;
+    if (cells.oneColumn) {
+      final moving = places.firstWhere((place) => place.tile == carried);
+      final over = places.indexWhere(
+        (place) => spot.row < place.spot.row + place.size.rows,
+      );
+      final rest = [...places]..remove(moving);
+      rest.insert(
+        (over < 0 ? places.length - 1 : over).clamp(0, rest.length),
+        moving,
+      );
+      next = _inOneColumn(rest);
+    } else {
+      next = placeTile(places, carried, spot);
+    }
+    if (listEquals(next, places)) {
+      _heldMove = null;
+      return;
+    }
+    if (!now && !_swapNow()) {
+      _heldMove = details;
+      _heldTimer ??= Timer(const Duration(milliseconds: 200), () {
+        _heldTimer = null;
+        final held = _heldMove;
+        _heldMove = null;
+        if (mounted && held != null && _places != null) _moveTileTo(held);
+      });
+      return;
+    }
+    _heldMove = null;
+    HapticFeedback.selectionClick();
+    setState(() => _places = next);
   }
-
-  static String _freeOf(TodayTile tile) => 'free-${tile.name}';
 
   /// The carried block before or after [over]. It goes past a tall one
   /// once it is well into it, and back the same way.
@@ -278,17 +298,22 @@ class _TodayEditorState extends State<_TodayEditor> {
   }
 
   void _drop() {
+    if (_heldMove case final held? when _places != null) {
+      _moveTileTo(held, now: true);
+    }
+    _heldTimer?.cancel();
+    _heldTimer = null;
+    _heldMove = null;
     final carried = _carried;
-    final tiles = _tiles;
+    final places = _places;
     final blocks = _blocks;
-    if (carried is TodayTile && tiles != null) {
-      final at = tiles.indexOf(carried);
+    if (carried is TodayTile && places != null) {
       unawaited(
-        controller.moveTodayTile(
-          carried,
-          before: at + 1 < tiles.length ? tiles[at + 1] : null,
-          right: _right?.contains(carried) ?? false,
-        ),
+        _glassLargeText(context)
+            ? controller.reorderTodayTiles([
+                for (final place in places) place.tile,
+              ])
+            : controller.arrangeTodayTiles(places),
       );
     }
     if (carried is TodayBlock && blocks != null) {
@@ -305,14 +330,13 @@ class _TodayEditorState extends State<_TodayEditor> {
       _carried = null;
       _carriedSize = null;
       _blocks = null;
-      _tiles = null;
-      _right = null;
+      _places = null;
     });
   }
 
   // Stretching.
 
-  void _stretchStart(TodayTile tile, TileSize size, bool mirrored) {
+  void _stretchStart(TodayTile tile, TileSize size) {
     final grid = _grid.currentContext?.findRenderObject();
     final cell = _key(tile).currentContext?.findRenderObject();
     if (grid is! RenderBox || cell is! RenderBox) return;
@@ -324,7 +348,7 @@ class _TodayEditorState extends State<_TodayEditor> {
         from: size,
         start: topLeft & cell.size,
         width: grid.size.width,
-        mirrored: mirrored,
+        grid: controller.todayTiles.standing(controller.showsTodayTile),
       ),
     );
   }
@@ -513,7 +537,8 @@ class _TodayEditorState extends State<_TodayEditor> {
     );
   }
 
-  /// The tiles, in their grid, at the place of [anchor].
+  /// The tiles, in their grid, at the place of [anchor]. The cells left
+  /// free say so, and while a tile is carried a row more is free below.
   Widget _gridEntry(
     BuildContext context,
     TodayBlock anchor,
@@ -521,57 +546,57 @@ class _TodayEditorState extends State<_TodayEditor> {
     DateTime now,
   ) {
     final facts = _TileFacts(controller, now);
-    final items = _shownTiles(_todayLuckyNumber(controller, now));
-    final tiles = [for (final item in items) item.tile];
+    final number = _todayLuckyNumber(controller, now);
     final oneColumn = _glassLargeText(context);
-    final rows = packTiles(
-      [for (final item in items) (item, item.size)],
+    final places = _placesNow(oneColumn);
+    final taken = {
+      for (final place in places)
+        for (var row = 0; row < place.size.rows; row++)
+          for (var column = 0; column < place.size.columns; column++)
+            (place.spot.column + column, place.spot.row + row),
+    };
+    final rows =
+        places.fold(
+          0,
+          (most, place) => math.max(most, place.spot.row + place.size.rows),
+        ) +
+        (_carried is TodayTile && !oneColumn ? 1 : 0);
+    final grid = _TileGrid(
+      key: _cells,
       oneColumn: oneColumn,
-      right: (item) => _standsRight(item.tile),
-    );
-    Widget cell(_TileItem item, {bool onRight = false}) =>
-        _tileCell(context, facts, item, tiles, onRight: onRight);
-    final column = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: _spaced([
-        for (final row in rows)
-          if (row.second case final second?)
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: cell(row.first)),
-                  const SizedBox(width: _tileGap),
-                  Expanded(child: cell(second, onRight: true)),
-                ],
-              ),
-            )
-          else if (row.size == TileSize.small && !oneColumn)
-            // Half the row is free, until a tile is put there.
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (row.right) ...[
-                    Expanded(child: _freeCell(row.first.tile, left: true)),
-                    const SizedBox(width: _tileGap),
-                    Expanded(child: cell(row.first, onRight: true)),
-                  ] else ...[
-                    Expanded(child: cell(row.first)),
-                    const SizedBox(width: _tileGap),
-                    Expanded(child: _freeCell(row.first.tile, left: false)),
-                  ],
-                ],
-              ),
-            )
-          else
-            cell(row.first),
-      ], _tileGap),
+      children: [
+        if (!oneColumn)
+          for (var row = 0; row < rows; row++)
+            for (var column = 0; column < 2; column++)
+              if (!taken.contains((column, row)))
+                _GridCell(
+                  key: ValueKey('free-$column-$row'),
+                  spot: (column: column, row: row),
+                  size: TileSize.small,
+                  child: _FreeWell(
+                    key: ValueKey('today-free-$column-$row'),
+                    label: _still ? context.tr('todayFree') : null,
+                    onTap: () => _showTodayGallery(context, controller),
+                  ),
+                ),
+        for (final place in places)
+          _GridCell(
+            key: ValueKey(place.tile),
+            spot: place.spot,
+            size: place.size,
+            child: _tileCell(
+              context,
+              facts,
+              _itemOf(place.tile, place.size, number),
+              oneColumn: oneColumn,
+            ),
+          ),
+      ],
     );
     final stretch = _stretch;
     final stretched = stretch == null
         ? null
-        : items.where((item) => item.tile == stretch.tile).firstOrNull;
+        : places.where((place) => place.tile == stretch.tile).firstOrNull;
     if (stretch != null) {
       WidgetsBinding.instance.addPostFrameCallback(_measureSlot);
     }
@@ -579,15 +604,23 @@ class _TodayEditorState extends State<_TodayEditor> {
       key: _key(anchor),
       area: _area,
       child: DragTarget<Object>(
-        onWillAcceptWithDetails: (details) => details.data is TodayBlock,
-        onMove: (details) => _moveBlock(anchor, details),
+        onWillAcceptWithDetails: (details) =>
+            details.data is TodayBlock || details.data is TodayTile,
+        onMove: (details) => details.data is TodayTile
+            ? _moveTileTo(details)
+            : _moveBlock(anchor, details),
         builder: (context, _, _) => Stack(
           key: _grid,
           clipBehavior: Clip.none,
           children: [
-            column,
+            grid,
             if (stretch != null && stretched != null) ...[
-              _stretching(context, facts, stretch, stretched),
+              _stretching(
+                context,
+                facts,
+                stretch,
+                _itemOf(stretched.tile, stretched.size, number),
+              ),
               Positioned(
                 left: 0,
                 right: 0,
@@ -601,32 +634,15 @@ class _TodayEditorState extends State<_TodayEditor> {
     );
   }
 
-  /// The free half of the row of [beside], on its [left] or its right.
-  Widget _freeCell(TodayTile beside, {required bool left}) =>
-      DragTarget<Object>(
-        key: _key(_freeOf(beside)),
-        onWillAcceptWithDetails: (details) => details.data is TodayTile,
-        onMove: (details) => _moveToFree(beside, details, left: left),
-        builder: (context, candidates, _) => _FreeWell(
-          key: ValueKey('today-free-${beside.name}'),
-          label: _still ? context.tr('todayFree') : null,
-          target: candidates.isNotEmpty,
-          onTap: () => _showTodayGallery(context, controller),
-        ),
-      );
-
   Widget _tileCell(
     BuildContext context,
     _TileFacts facts,
-    _TileItem item,
-    List<TodayTile> order, {
-    bool onRight = false,
+    _TileItem item, {
+    required bool oneColumn,
   }) {
     final tile = item.tile;
     final name = context.tr(_todayTileLabel(tile));
     final stretch = _stretch;
-    // A small tile on the right grows to the left, by its left corner.
-    final mirrored = onRight && item.size == TileSize.small;
     final Widget body;
     if (stretch?.tile == tile) {
       // Where the stretched tile will stand when it is let go. The card
@@ -652,12 +668,13 @@ class _TodayEditorState extends State<_TodayEditor> {
               name,
               () => controller.removeTodayTile(tile),
             ),
-            if (tile.sizes.length > 1)
+            // With large text every tile is as wide as the grid, so only
+            // the list of sizes changes one.
+            if (tile.sizes.length > 1 && !oneColumn)
               Positioned(
-                left: mirrored ? -GlassCornerHandle.overhang : null,
-                right: mirrored ? null : -GlassCornerHandle.overhang,
+                right: -GlassCornerHandle.overhang,
                 bottom: -GlassCornerHandle.overhang,
-                child: _handle(tile, item.size, name, mirrored: mirrored),
+                child: _handle(tile, item.size, name),
               ),
           ],
         ],
@@ -677,20 +694,12 @@ class _TodayEditorState extends State<_TodayEditor> {
           ),
         ),
         childWhenDragging: _Left(radius: _tileRadius, child: card),
-        onDragStarted: () => _carry(tile, tiles: [...order]),
+        onDragStarted: () => _carry(tile, places: _placesNow(oneColumn)),
         onDragEnd: (_) => _drop(),
         child: adorned,
       );
     }
-    return _Flip(
-      key: _key(tile),
-      area: _area,
-      child: DragTarget<Object>(
-        onWillAcceptWithDetails: (details) => details.data is TodayTile,
-        onMove: (details) => _moveTile(tile, details),
-        builder: (context, _, _) => body,
-      ),
-    );
+    return _Flip(key: _key(tile), area: _area, child: body);
   }
 
   /// The corner a tile is stretched by. It keeps its place in the tree
@@ -701,7 +710,6 @@ class _TodayEditorState extends State<_TodayEditor> {
     TileSize size,
     String name, {
     bool active = false,
-    bool mirrored = false,
   }) => KeyedSubtree(
     key: _handles[tile] ??= GlobalKey(debugLabel: 'today-handle-$tile'),
     child: Semantics(
@@ -716,13 +724,13 @@ class _TodayEditorState extends State<_TodayEditor> {
           _EagerPan: GestureRecognizerFactoryWithHandlers<_EagerPan>(
             _EagerPan.new,
             (recognizer) => recognizer
-              ..onStart = ((_) => _stretchStart(tile, size, mirrored))
+              ..onStart = ((_) => _stretchStart(tile, size))
               ..onUpdate = _stretchMove
               ..onEnd = ((_) => _stretchEnd())
               ..onCancel = _stretchEnd,
           ),
         },
-        child: GlassCornerHandle(active: active, mirrored: mirrored),
+        child: GlassCornerHandle(active: active),
       ),
     ),
   );
@@ -790,15 +798,13 @@ class _TodayEditorState extends State<_TodayEditor> {
             ),
             const GlassBlinkRim(radius: _tileRadius),
             Positioned(
-              left: stretch.mirrored ? -GlassCornerHandle.overhang : null,
-              right: stretch.mirrored ? null : -GlassCornerHandle.overhang,
+              right: -GlassCornerHandle.overhang,
               bottom: -GlassCornerHandle.overhang,
               child: _handle(
                 item.tile,
                 stretch.from,
                 context.tr(_todayTileLabel(item.tile)),
                 active: true,
-                mirrored: stretch.mirrored,
               ),
             ),
           ],
@@ -815,7 +821,7 @@ class _Stretch {
     required this.from,
     required this.start,
     required this.width,
-    required this.mirrored,
+    required this.grid,
   }) : to = from,
        slot = start;
 
@@ -824,6 +830,9 @@ class _Stretch {
 
   /// Where the tile was, in the grid.
   final Rect start;
+
+  /// The places of the tiles when it was taken.
+  final List<TilePlace<TodayTile>> grid;
 
   /// Where the tile of size [to] stands in the grid.
   Rect slot;
@@ -834,9 +843,6 @@ class _Stretch {
   /// The grid's width.
   final double width;
 
-  /// Pulled by the left corner: the tile grows to the left.
-  final bool mirrored;
-
   /// How far the corner has been pulled.
   Offset delta = Offset.zero;
 
@@ -845,53 +851,43 @@ class _Stretch {
 
   /// The height of one row.
   double get row =>
-      from == TileSize.large ? (start.height - _tileGap) / 2 : start.height;
+      from.rows == 2 ? (start.height - _tileGap) / 2 : start.height;
 
   double get column => (width - _tileGap) / 2;
 
-  double heightOf(TileSize size) =>
-      size == TileSize.large ? row * 2 + _tileGap : row;
+  double heightOf(TileSize size) => size.rows == 2 ? row * 2 + _tileGap : row;
 
   Size sizeOf(TileSize size) =>
-      Size(size == TileSize.small ? column : width, heightOf(size));
+      Size(size.columns == 2 ? width : column, heightOf(size));
 
   /// Where the card stands: on the place of its size, pulled a little
   /// towards the finger, as if on elastic.
   Rect get card {
     if (released) return slot;
     double pull(double by) => (by * 0.2).clamp(-14.0, 14.0);
-    final down = pull(start.bottom + delta.dy - slot.bottom);
-    if (mirrored) {
-      final out = pull(slot.left - (start.left + delta.dx));
-      return Rect.fromLTRB(
-        slot.left - out,
-        slot.top,
-        slot.right,
-        slot.bottom + down,
-      );
-    }
-    final out = pull(start.right + delta.dx - slot.right);
     return Rect.fromLTRB(
       slot.left,
       slot.top,
-      slot.right + out,
-      slot.bottom + down,
+      slot.right + pull(start.right + delta.dx - slot.right),
+      slot.bottom + pull(start.bottom + delta.dy - slot.bottom),
     );
   }
 
-  /// The allowed size nearest to the tile pulled by [delta].
+  /// The allowed size nearest to the tile pulled by [delta]: out to the
+  /// right it is wide, down it is tall, both is large.
   TileSize sizeFor(Offset delta) {
-    final out = mirrored ? -delta.dx : delta.dx;
-    final full = start.width + out > (column + width) / 2;
+    final full = start.width + delta.dx > (column + width) / 2;
     final tall = start.height + delta.dy > row * 1.5 + _tileGap / 2;
-    final size = !full
-        ? TileSize.small
-        : tall
-        ? TileSize.large
-        : TileSize.wide;
+    final size = switch ((full, tall)) {
+      (false, false) => TileSize.small,
+      (true, false) => TileSize.wide,
+      (false, true) => TileSize.tall,
+      (true, true) => TileSize.large,
+    };
     final sizes = tile.sizes;
     if (sizes.contains(size)) return size;
-    return full && sizes.contains(TileSize.wide) ? TileSize.wide : sizes.first;
+    final flat = full ? TileSize.wide : TileSize.small;
+    return sizes.contains(flat) ? flat : sizes.first;
   }
 }
 
@@ -1154,33 +1150,20 @@ Color _wellColor(BuildContext context) =>
 
 /// An empty place in the grid: free half a row, or where a tile will stand.
 class _FreeWell extends StatelessWidget {
-  const _FreeWell({this.label, this.target = false, this.onTap, super.key});
+  const _FreeWell({this.label, this.onTap, super.key});
 
   final String? label;
-
-  /// Whether something will be put here when it is let go.
-  final bool target;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final accent = theme.colorScheme.primary;
-    final color = target ? accent : theme.colorScheme.onSurfaceVariant;
+    final color = theme.colorScheme.onSurfaceVariant;
     final label = this.label;
     final well = Container(
       decoration: BoxDecoration(
         color: _wellColor(context),
         borderRadius: BorderRadius.circular(_tileRadius),
-        border: target ? Border.all(color: accent, width: 2) : null,
-        boxShadow: target
-            ? [
-                BoxShadow(
-                  color: accent.withValues(alpha: 0.14),
-                  spreadRadius: 5,
-                ),
-              ]
-            : null,
       ),
       child: label == null
           ? null
@@ -1304,8 +1287,8 @@ class _SizeFigure extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    width: size == TileSize.small ? unit : unit * 2,
-    height: size == TileSize.large ? unit * 2 : unit,
+    width: unit * size.columns,
+    height: unit * size.rows,
     decoration: BoxDecoration(
       color: color,
       borderRadius: BorderRadius.circular(unit / 3),

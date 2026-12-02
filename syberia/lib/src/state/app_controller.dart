@@ -1663,7 +1663,7 @@ class AppController extends ChangeNotifier {
 
   /// [tile] back on Today, last in the grid.
   Future<void> addTodayTile(TodayTile tile) async {
-    var tiles = todayTiles.moved(tile);
+    var tiles = todayTiles.appended(tile, showsTodayTile);
     var layout = todayLayout;
     if (tile == TodayTile.lucky) {
       layout =
@@ -1690,14 +1690,18 @@ class AppController extends ChangeNotifier {
     await setTodayLayout(layout);
   }
 
-  Future<void> moveTodayTile(
-    TodayTile tile, {
-    TodayTile? before,
-    bool right = false,
-  }) => setTodayTiles(todayTiles.moved(tile, before: before, right: right));
+  /// The shown tiles on the places of [grid].
+  Future<void> arrangeTodayTiles(List<TilePlace<TodayTile>> grid) =>
+      setTodayTiles(todayTiles.arranged(grid));
 
+  /// With large text, where every tile has a row: the shown tiles in
+  /// [order].
+  Future<void> reorderTodayTiles(List<TodayTile> order) =>
+      setTodayTiles(todayTiles.reordered(order, showsTodayTile));
+
+  /// [tile] in [size]; the tiles it grows over make room.
   Future<void> resizeTodayTile(TodayTile tile, TileSize size) =>
-      setTodayTiles(todayTiles.resized(tile, size));
+      setTodayTiles(todayTiles.resized(tile, size, shows: showsTodayTile));
 
   Future<void> removeTodayBlock(TodayBlock block) =>
       setTodayLayout(todayLayout.withVisible(block, false));
