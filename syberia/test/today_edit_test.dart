@@ -308,6 +308,86 @@ void main() {
     await _done(tester, controller);
   });
 
+  testWidgets('a stretched tile stands in its sizes, not under the finger', (
+    tester,
+  ) async {
+    final controller = await _pump(tester);
+    await _edit(tester);
+    final small = tester.getSize(_key('today-edit-tile-attendance')).width;
+    final row = small * 2 + 12;
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(_key('today-resize-attendance')),
+    );
+    await tester.pump();
+    for (var step = 0; step < 3; step++) {
+      await gesture.moveBy(const Offset(20, 0));
+      await tester.pump();
+    }
+    await tester.pump();
+    // Pulled 60 out: still small, only a little stretched towards it.
+    var width = tester.getSize(_key('today-stretching')).width;
+    expect(width, greaterThan(small));
+    expect(width, lessThanOrEqualTo(small + 14));
+
+    for (var step = 0; step < 5; step++) {
+      await gesture.moveBy(const Offset(20, 0));
+      await tester.pump();
+    }
+    await tester.pump();
+    // Past the middle: the whole row, whatever the finger.
+    width = tester.getSize(_key('today-stretching')).width;
+    expect(width, moreOrLessEquals(row, epsilon: 14));
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(_key('today-stretching'), findsNothing);
+    expect(
+      tester.getSize(_key('today-edit-tile-attendance')).width,
+      moreOrLessEquals(row),
+    );
+    expect(tester.takeException(), isNull);
+    await _done(tester, controller);
+  });
+
+  testWidgets('a stretched tile springs to its next size and lands before '
+      'it is let in', (tester) async {
+    final controller = await _pump(tester, animate: true);
+    await _edit(tester, settle: false);
+    final small = tester.getSize(_key('today-edit-tile-attendance')).width;
+    final row = small * 2 + 12;
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(_key('today-resize-attendance')),
+    );
+    await tester.pump();
+    await gesture.moveBy(const Offset(150, 0));
+    await tester.pump();
+    // Its new place is known a frame later.
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 60));
+    // On the way: neither the small size nor the row yet.
+    final width = tester.getSize(_key('today-stretching')).width;
+    expect(width, greaterThan(small + 14));
+    expect(width, lessThan(row - 14));
+
+    await gesture.up();
+    await tester.pump();
+    // Landing: the card is still there for a moment.
+    expect(_key('today-stretching'), findsOneWidget);
+    for (var frame = 0; frame < 12; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(_key('today-stretching'), findsNothing);
+    expect(controller.todayTiles.sizeOf(TodayTile.attendance), TileSize.wide);
+    expect(
+      tester.getSize(_key('today-edit-tile-attendance')).width,
+      moreOrLessEquals(row),
+    );
+    expect(tester.takeException(), isNull);
+    await _done(tester, controller);
+  });
+
   testWidgets('a tapped tile offers its sizes; the lucky number is never '
       'large', (tester) async {
     final controller = await _pump(tester);

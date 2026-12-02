@@ -14,6 +14,7 @@ import 'package:flutter/cupertino.dart'
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart' show timeDilation;
 import 'package:flutter/rendering.dart'
     show
@@ -57,6 +58,7 @@ import 'expressive/expressive.dart';
 import 'glass/glass_controls_small.dart';
 import 'glass/glass_items.dart';
 import 'glass/glass_modals.dart';
+import 'glass/glass_motion.dart';
 import 'glass/glass_picker.dart';
 import 'glass/native_glass_menu_button.dart';
 import 'glass/glass_platform.dart';

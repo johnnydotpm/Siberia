@@ -281,23 +281,49 @@ class _TodayEditorState extends State<_TodayEditor> {
 
   void _stretchMove(DragUpdateDetails details) {
     final stretch = _stretch;
-    if (stretch == null) return;
+    if (stretch == null || stretch.released) return;
     stretch.delta += details.delta;
     final to = stretch.sizeFor(stretch.delta);
-    if (to != stretch.to) HapticFeedback.selectionClick();
+    if (to != stretch.to) HapticFeedback.lightImpact();
     setState(() => stretch.to = to);
   }
 
   void _stretchEnd() {
     final stretch = _stretch;
-    if (stretch == null) return;
-    setState(() => _stretch = null);
+    if (stretch == null || stretch.released) return;
     if (stretch.delta.distance < 4) {
       // Only touched: the sizes to choose from.
+      setState(() => _stretch = null);
       _showTileSizeSheet(context, controller, stretch.tile);
-    } else if (stretch.to != stretch.from) {
+      return;
+    }
+    if (stretch.to != stretch.from) {
       unawaited(controller.resizeTodayTile(stretch.tile, stretch.to));
     }
+    // The card lands on its place before the tile takes it.
+    setState(() => stretch.released = true);
+  }
+
+  void _landed() {
+    if (!mounted || _stretch?.released != true) return;
+    setState(() => _stretch = null);
+  }
+
+  /// Where the stretched tile's place is in the grid, once it is laid out.
+  void _measureSlot(Duration _) {
+    final stretch = _stretch;
+    if (!mounted || stretch == null) return;
+    final grid = _grid.currentContext?.findRenderObject();
+    final cell = _key(stretch.tile).currentContext?.findRenderObject();
+    if (grid is! RenderBox || cell is! RenderBox) return;
+    if (!cell.attached || !cell.hasSize) return;
+    final slot = cell.localToGlobal(Offset.zero, ancestor: grid) & cell.size;
+    final was = stretch.slot;
+    if ((slot.topLeft - was.topLeft).distance < 0.5 &&
+        (slot.bottomRight - was.bottomRight).distance < 0.5) {
+      return;
+    }
+    setState(() => stretch.slot = slot);
   }
 
   @override
@@ -487,6 +513,9 @@ class _TodayEditorState extends State<_TodayEditor> {
     final stretched = stretch == null
         ? null
         : items.where((item) => item.tile == stretch.tile).firstOrNull;
+    if (stretch != null) {
+      WidgetsBinding.instance.addPostFrameCallback(_measureSlot);
+    }
     return _Flip(
       key: _key(anchor),
       area: _area,
@@ -535,8 +564,9 @@ class _TodayEditorState extends State<_TodayEditor> {
     final stretch = _stretch;
     final Widget body;
     if (stretch?.tile == tile) {
-      // Where the stretched tile will stand when it is let go.
-      body = _FreeWell(target: true, minHeight: stretch!.heightOf(stretch.to));
+      // Where the stretched tile will stand when it is let go. The card
+      // over it shows the size.
+      body = SizedBox(height: stretch!.heightOf(stretch.to));
     } else {
       final card = _todayTile(
         context,
@@ -630,29 +660,21 @@ class _TodayEditorState extends State<_TodayEditor> {
     ),
   );
 
-  /// The tile under the finger, as it is being stretched: its card follows
-  /// the corner, and what was on it stays where it was.
+  /// The tile under the finger, as it is being stretched: it stands in one
+  /// of its sizes and springs to the next once the corner is pulled past
+  /// the middle, showing what the tile shows at that size.
   Widget _stretching(
     BuildContext context,
     _TileFacts facts,
     _Stretch stretch,
     _TileItem item,
   ) {
-    final start = stretch.start;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final width = (start.width + stretch.delta.dx).clamp(
-      stretch.column * 0.8,
-      stretch.width + 8,
-    );
-    final height = (start.height + stretch.delta.dy).clamp(
-      stretch.row * 0.8,
-      stretch.heightOf(TileSize.large) + 8,
-    );
-    return Positioned(
-      left: start.left,
-      top: start.top,
-      width: width,
-      height: height,
+    final calm = MediaQuery.disableAnimationsOf(context);
+    final shown = stretch.sizeOf(stretch.to);
+    return _SpringRect(
+      rect: stretch.card,
+      onRest: stretch.released ? _landed : null,
       child: IgnorePointer(
         child: Stack(
           key: const ValueKey('today-stretching'),
@@ -674,18 +696,28 @@ class _TodayEditorState extends State<_TodayEditor> {
             ),
             ClipRRect(
               borderRadius: BorderRadius.circular(_tileRadius),
-              child: OverflowBox(
-                alignment: AlignmentDirectional.topStart,
-                minWidth: start.width,
-                maxWidth: start.width,
-                minHeight: start.height,
-                maxHeight: start.height,
-                child: _todayTile(
-                  context,
-                  facts,
-                  (tile: item.tile, number: item.number, size: stretch.from),
-                  key: const ValueKey('today-stretched'),
-                  onTap: () {},
+              child: AnimatedSwitcher(
+                duration: calm
+                    ? Duration.zero
+                    : const Duration(milliseconds: 200),
+                layoutBuilder: (current, previous) => Stack(
+                  fit: StackFit.expand,
+                  children: [...previous, ?current],
+                ),
+                child: OverflowBox(
+                  key: ValueKey(stretch.to),
+                  alignment: AlignmentDirectional.topStart,
+                  minWidth: shown.width,
+                  maxWidth: shown.width,
+                  minHeight: shown.height,
+                  maxHeight: shown.height,
+                  child: _todayTile(
+                    context,
+                    facts,
+                    (tile: item.tile, number: item.number, size: stretch.to),
+                    key: const ValueKey('today-stretched'),
+                    onTap: () {},
+                  ),
                 ),
               ),
             ),
@@ -714,13 +746,20 @@ class _Stretch {
     required this.from,
     required this.start,
     required this.width,
-  }) : to = from;
+  }) : to = from,
+       slot = start;
 
   final TodayTile tile;
   final TileSize from;
 
   /// Where the tile was, in the grid.
   final Rect start;
+
+  /// Where the tile of size [to] stands in the grid.
+  Rect slot;
+
+  /// Let go: the card lands on [slot].
+  bool released = false;
 
   /// The grid's width.
   final double width;
@@ -739,6 +778,23 @@ class _Stretch {
 
   double heightOf(TileSize size) =>
       size == TileSize.large ? row * 2 + _tileGap : row;
+
+  Size sizeOf(TileSize size) =>
+      Size(size == TileSize.small ? column : width, heightOf(size));
+
+  /// Where the card stands: on the place of its size, pulled a little
+  /// towards the finger, as if on elastic.
+  Rect get card {
+    if (released) return slot;
+    final corner = start.bottomRight + delta;
+    double pull(double by) => (by * 0.2).clamp(-14.0, 14.0);
+    return Rect.fromLTWH(
+      slot.left,
+      slot.top,
+      slot.width + pull(corner.dx - slot.right),
+      slot.height + pull(corner.dy - slot.bottom),
+    );
+  }
 
   /// The allowed size nearest to the tile pulled by [delta].
   TileSize sizeFor(Offset delta) {
@@ -763,6 +819,114 @@ class _EagerPan extends PanGestureRecognizer {
     super.addAllowedPointer(event);
     resolvePointer(event.pointer, GestureDisposition.accepted);
   }
+}
+
+/// Puts its child at [rect] in a [Stack], and moves it there on a spring
+/// when [rect] changes, keeping its speed when it changes on the way.
+class _SpringRect extends StatefulWidget {
+  const _SpringRect({required this.rect, required this.child, this.onRest});
+
+  final Rect rect;
+  final Widget child;
+
+  /// Called once it stands at [rect] and does not move.
+  final VoidCallback? onRest;
+
+  @override
+  State<_SpringRect> createState() => _SpringRectState();
+}
+
+class _SpringRectState extends State<_SpringRect>
+    with TickerProviderStateMixin {
+  static const _arrived = Tolerance(distance: 0.1, velocity: 1);
+
+  static List<double> _sides(Rect rect) => [
+    rect.left,
+    rect.top,
+    rect.width,
+    rect.height,
+  ];
+
+  late List<double> _targets;
+  late final List<AnimationController> _values;
+  late final Listenable _moved;
+
+  bool get _moving => _values.any((value) => value.isAnimating);
+
+  @override
+  void initState() {
+    super.initState();
+    _targets = _sides(widget.rect);
+    _values = [
+      for (final side in _targets)
+        AnimationController.unbounded(vsync: this, value: side),
+    ];
+    _moved = Listenable.merge(_values);
+  }
+
+  @override
+  void didUpdateWidget(_SpringRect oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final calm = MediaQuery.disableAnimationsOf(context);
+    final targets = _sides(widget.rect);
+    for (var i = 0; i < targets.length; i++) {
+      final value = _values[i];
+      final target = targets[i];
+      if (target == _targets[i]) continue;
+      if (calm) {
+        value.value = target;
+        continue;
+      }
+      value
+          .animateWith(
+            SpringSimulation(
+              GlassSprings.settle,
+              value.value,
+              target,
+              value.velocity,
+              tolerance: _arrived,
+            ),
+          )
+          // A run that was not cut off by a new target ends exactly where
+          // it was going.
+          .then((_) {
+            if (!mounted || _targets[i] != target) return;
+            value.value = target;
+            _rest();
+          });
+    }
+    _targets = targets;
+    if (widget.onRest != null && !_moving) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _rest();
+      });
+    }
+  }
+
+  void _rest() {
+    if (!_moving) widget.onRest?.call();
+  }
+
+  @override
+  void dispose() {
+    for (final value in _values) {
+      value.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _moved,
+    child: widget.child,
+    builder: (context, child) => Positioned(
+      left: _values[0].value,
+      top: _values[1].value,
+      width: math.max(0, _values[2].value),
+      height: math.max(0, _values[3].value),
+      child: child!,
+    ),
+  );
 }
 
 /// Moves its child smoothly from where it stood to where a change of order
@@ -906,20 +1070,13 @@ Color _wellColor(BuildContext context) =>
 
 /// An empty place in the grid: free half a row, or where a tile will stand.
 class _FreeWell extends StatelessWidget {
-  const _FreeWell({
-    this.label,
-    this.target = false,
-    this.onTap,
-    this.minHeight = 0,
-    super.key,
-  });
+  const _FreeWell({this.label, this.target = false, this.onTap, super.key});
 
   final String? label;
 
   /// Whether something will be put here when it is let go.
   final bool target;
   final VoidCallback? onTap;
-  final double minHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -928,7 +1085,6 @@ class _FreeWell extends StatelessWidget {
     final color = target ? accent : theme.colorScheme.onSurfaceVariant;
     final label = this.label;
     final well = Container(
-      constraints: BoxConstraints(minHeight: minHeight),
       decoration: BoxDecoration(
         color: _wellColor(context),
         borderRadius: BorderRadius.circular(_tileRadius),
