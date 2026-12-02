@@ -310,7 +310,7 @@ class GlassCornerHandle extends StatelessWidget {
     super.key,
   });
 
-  /// On the bottom left corner, for right-to-left text.
+  /// On the bottom left corner: for a tile that grows to the left.
   final bool mirrored;
   final bool active;
 

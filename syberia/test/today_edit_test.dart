@@ -283,7 +283,7 @@ void main() {
     await _edit(tester);
 
     final gesture = await tester.startGesture(
-      tester.getCenter(_key('today-resize-attendance')),
+      tester.getCenter(_key('today-resize-grades')),
     );
     await tester.pump();
     for (var step = 0; step < 6; step++) {
@@ -302,7 +302,7 @@ void main() {
 
     await gesture.up();
     await tester.pumpAndSettle();
-    expect(controller.todayTiles.sizeOf(TodayTile.attendance), TileSize.wide);
+    expect(controller.todayTiles.sizeOf(TodayTile.grades), TileSize.wide);
     expect(_key('today-stretching'), findsNothing);
     expect(tester.takeException(), isNull);
     await _done(tester, controller);
@@ -313,11 +313,11 @@ void main() {
   ) async {
     final controller = await _pump(tester);
     await _edit(tester);
-    final small = tester.getSize(_key('today-edit-tile-attendance')).width;
+    final small = tester.getSize(_key('today-edit-tile-grades')).width;
     final row = small * 2 + 12;
 
     final gesture = await tester.startGesture(
-      tester.getCenter(_key('today-resize-attendance')),
+      tester.getCenter(_key('today-resize-grades')),
     );
     await tester.pump();
     for (var step = 0; step < 3; step++) {
@@ -343,7 +343,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(_key('today-stretching'), findsNothing);
     expect(
-      tester.getSize(_key('today-edit-tile-attendance')).width,
+      tester.getSize(_key('today-edit-tile-grades')).width,
       moreOrLessEquals(row),
     );
     expect(tester.takeException(), isNull);
@@ -354,11 +354,11 @@ void main() {
       'it is let in', (tester) async {
     final controller = await _pump(tester, animate: true);
     await _edit(tester, settle: false);
-    final small = tester.getSize(_key('today-edit-tile-attendance')).width;
+    final small = tester.getSize(_key('today-edit-tile-grades')).width;
     final row = small * 2 + 12;
 
     final gesture = await tester.startGesture(
-      tester.getCenter(_key('today-resize-attendance')),
+      tester.getCenter(_key('today-resize-grades')),
     );
     await tester.pump();
     await gesture.moveBy(const Offset(150, 0));
@@ -379,11 +379,92 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(_key('today-stretching'), findsNothing);
-    expect(controller.todayTiles.sizeOf(TodayTile.attendance), TileSize.wide);
+    expect(controller.todayTiles.sizeOf(TodayTile.grades), TileSize.wide);
     expect(
-      tester.getSize(_key('today-edit-tile-attendance')).width,
+      tester.getSize(_key('today-edit-tile-grades')).width,
       moreOrLessEquals(row),
     );
+    expect(tester.takeException(), isNull);
+    await _done(tester, controller);
+  });
+
+  testWidgets('a small tile on the right grows to the left, by its left '
+      'corner', (tester) async {
+    final controller = await _pump(tester);
+    await _edit(tester);
+    final corner = find.descendant(
+      of: _key('today-resize-attendance'),
+      matching: find.byType(GlassCornerHandle),
+    );
+    expect(tester.widget<GlassCornerHandle>(corner).mirrored, isTrue);
+    final tile = tester.getRect(_key('today-edit-tile-attendance'));
+    expect(tester.getCenter(corner).dx, lessThan(tile.center.dx));
+    final grades = find.descendant(
+      of: _key('today-resize-grades'),
+      matching: find.byType(GlassCornerHandle),
+    );
+    expect(tester.widget<GlassCornerHandle>(grades).mirrored, isFalse);
+
+    final gesture = await tester.startGesture(tester.getCenter(corner));
+    await tester.pump();
+    for (var step = 0; step < 6; step++) {
+      await gesture.moveBy(const Offset(-25, 0));
+      await tester.pump();
+    }
+    await tester.pump();
+    expect(
+      find.descendant(of: _key('today-size-chip'), matching: find.text('Wide')),
+      findsOneWidget,
+    );
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(controller.todayTiles.sizeOf(TodayTile.attendance), TileSize.wide);
+    expect(tester.takeException(), isNull);
+    await _done(tester, controller);
+  });
+
+  testWidgets('a small tile alone is carried to the right half of its row, '
+      'stays there, and goes back', (tester) async {
+    final controller = await _pump(tester);
+    await _edit(tester);
+    for (final tile in const ['grades', 'messages', 'lucky']) {
+      await tester.tap(_key('today-remove-tile-$tile'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> carryToFree() async {
+      final gesture = await tester.startGesture(
+        tester.getCenter(_key('today-edit-tile-attendance')),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await gesture.moveBy(const Offset(0, 8));
+      await tester.pump();
+      await gesture.moveTo(tester.getCenter(_key('today-free-attendance')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
+
+    await carryToFree();
+    expect(controller.todayTiles.right, {TodayTile.attendance});
+    final free = tester.getRect(_key('today-free-attendance'));
+    expect(
+      tester.getRect(_key('today-edit-tile-attendance')).left,
+      greaterThan(free.right),
+    );
+
+    await tester.tap(_key('glass-bar-button-today-done'));
+    await tester.pumpAndSettle();
+    final row = tester.getRect(_key('today-widgets'));
+    final tile = tester.getRect(_key('summary-absences'));
+    expect(tile.left, moreOrLessEquals(row.left + (row.width + 12) / 2));
+    expect(tile.right, moreOrLessEquals(row.right));
+
+    await tester.longPress(_key('summary-absences'));
+    await tester.pumpAndSettle();
+    await carryToFree();
+    expect(controller.todayTiles.right, isEmpty);
     expect(tester.takeException(), isNull);
     await _done(tester, controller);
   });

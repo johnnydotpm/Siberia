@@ -1690,8 +1690,11 @@ class AppController extends ChangeNotifier {
     await setTodayLayout(layout);
   }
 
-  Future<void> moveTodayTile(TodayTile tile, {TodayTile? before}) =>
-      setTodayTiles(todayTiles.moved(tile, before: before));
+  Future<void> moveTodayTile(
+    TodayTile tile, {
+    TodayTile? before,
+    bool right = false,
+  }) => setTodayTiles(todayTiles.moved(tile, before: before, right: right));
 
   Future<void> resizeTodayTile(TodayTile tile, TileSize size) =>
       setTodayTiles(todayTiles.resized(tile, size));

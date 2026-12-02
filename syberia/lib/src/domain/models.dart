@@ -561,7 +561,7 @@ typedef TodayTileEntry = ({TodayTile tile, TileSize size, bool visible});
 /// when [TodayBlock.luckyNumber] does, so the classic designs and the glass
 /// one agree on it; its own flag here is not used.
 class TodayTiles {
-  const TodayTiles(this.tiles);
+  const TodayTiles(this.tiles, {this.right = const {}});
 
   static const defaults = TodayTiles([
     (tile: TodayTile.grades, size: TileSize.small, visible: true),
@@ -572,10 +572,16 @@ class TodayTiles {
 
   final List<TodayTileEntry> tiles;
 
-  /// "name:size" in order, hidden ones prefixed with "-".
+  /// The small tiles that were put in the right half of a row they start,
+  /// its left half left empty.
+  final Set<TodayTile> right;
+
+  /// "name:size" in order, hidden ones prefixed with "-", and ":right"
+  /// after those in [right].
   List<String> encode() => [
     for (final entry in tiles)
-      '${entry.visible ? '' : '-'}${entry.tile.name}:${entry.size.name}',
+      '${entry.visible ? '' : '-'}${entry.tile.name}:${entry.size.name}'
+          '${right.contains(entry.tile) ? ':right' : ''}',
   ];
 
   /// Reads [encode]'s output. Unknown names are skipped, a size the tile
@@ -583,6 +589,7 @@ class TodayTiles {
   /// small and shown.
   factory TodayTiles.decode(List<String> saved) {
     final tiles = <TodayTileEntry>[];
+    final right = <TodayTile>{};
     for (final item in saved) {
       final hidden = item.startsWith('-');
       final parts = (hidden ? item.substring(1) : item).split(':');
@@ -600,13 +607,14 @@ class TodayTiles {
             : TileSize.small,
         visible: !hidden,
       ));
+      if (parts.length > 2 && parts[2] == 'right') right.add(tile.first);
     }
     for (final tile in TodayTile.values) {
       if (!tiles.any((entry) => entry.tile == tile)) {
         tiles.add((tile: tile, size: TileSize.small, visible: true));
       }
     }
-    return TodayTiles(List.unmodifiable(tiles));
+    return TodayTiles(List.unmodifiable(tiles), right: Set.unmodifiable(right));
   }
 
   TileSize sizeOf(TodayTile tile) =>
@@ -615,36 +623,45 @@ class TodayTiles {
   bool flagOf(TodayTile tile) =>
       tiles.firstWhere((entry) => entry.tile == tile).visible;
 
-  TodayTiles _map(TodayTile tile, TodayTileEntry Function(TodayTileEntry) to) =>
-      TodayTiles(
-        List.unmodifiable([
-          for (final entry in tiles) entry.tile == tile ? to(entry) : entry,
-        ]),
-      );
+  Set<TodayTile> _rightWith(TodayTile tile, bool stands) =>
+      Set.unmodifiable(stands ? {...right, tile} : ({...right}..remove(tile)));
 
-  TodayTiles resized(TodayTile tile, TileSize size) => _map(
-    tile,
-    (entry) => (
-      tile: tile,
-      size: tile.sizes.contains(size) ? size : entry.size,
-      visible: entry.visible,
-    ),
+  TodayTiles _map(
+    TodayTile tile,
+    TodayTileEntry Function(TodayTileEntry) to, {
+    Set<TodayTile>? right,
+  }) => TodayTiles(
+    List.unmodifiable([
+      for (final entry in tiles) entry.tile == tile ? to(entry) : entry,
+    ]),
+    right: right ?? this.right,
   );
+
+  /// A tile that grows past small takes the row from its left edge.
+  TodayTiles resized(TodayTile tile, TileSize size) {
+    final to = tile.sizes.contains(size) ? size : sizeOf(tile);
+    return _map(
+      tile,
+      (entry) => (tile: tile, size: to, visible: entry.visible),
+      right: to == TileSize.small ? right : _rightWith(tile, false),
+    );
+  }
 
   TodayTiles withVisible(TodayTile tile, bool visible) =>
       _map(tile, (entry) => (tile: tile, size: entry.size, visible: visible));
 
   /// [tile] taken out and put back right before [before], or last when
-  /// [before] is null.
-  TodayTiles moved(TodayTile tile, {TodayTile? before}) {
-    if (tile == before) return this;
+  /// [before] is null; in the right half of its row when [right].
+  TodayTiles moved(TodayTile tile, {TodayTile? before, bool right = false}) {
+    final placed = _rightWith(tile, right);
+    if (tile == before) return TodayTiles(tiles, right: placed);
     final entry = tiles.firstWhere((entry) => entry.tile == tile);
     final rest = [...tiles]..remove(entry);
     final at = before == null
         ? rest.length
         : rest.indexWhere((entry) => entry.tile == before);
     rest.insert(at < 0 ? rest.length : at, entry);
-    return TodayTiles(List.unmodifiable(rest));
+    return TodayTiles(List.unmodifiable(rest), right: placed);
   }
 
   @override
@@ -654,28 +671,40 @@ class TodayTiles {
       [
         for (var index = 0; index < tiles.length; index++)
           other.tiles[index] == tiles[index],
-      ].every((same) => same);
+      ].every((same) => same) &&
+      other.right.length == right.length &&
+      other.right.containsAll(right);
 
   @override
-  int get hashCode => Object.hashAll(tiles);
+  int get hashCode =>
+      Object.hash(Object.hashAll(tiles), Object.hashAllUnordered(right));
 }
 
 /// A row of the tile grid: one wide or large tile, or two small ones of
-/// which the second may be missing.
-typedef TileRow<T> = ({T first, T? second, TileSize size});
+/// which the second may be missing. A small one alone stands in the
+/// [right] half or the left one.
+typedef TileRow<T> = ({T first, T? second, TileSize size, bool right});
 
 /// Lays [tiles] out in rows of two columns, in their order. A small tile
-/// followed by a wide or a large one stays alone, half its row empty. In
+/// followed by a wide or a large one stays alone, half its row empty. A
+/// small tile that [right] says stands right and would start a row takes
+/// the right half of it, and the next tile starts the next row. In
 /// [oneColumn] every tile has a row of its own.
 List<TileRow<T>> packTiles<T>(
   List<(T, TileSize)> tiles, {
   bool oneColumn = false,
+  bool Function(T tile)? right,
 }) {
   final rows = <TileRow<T>>[];
   T? waiting;
   void flush() {
     if (waiting case final first?) {
-      rows.add((first: first, second: null, size: TileSize.small));
+      rows.add((
+        first: first,
+        second: null,
+        size: TileSize.small,
+        right: false,
+      ));
       waiting = null;
     }
   }
@@ -683,12 +712,14 @@ List<TileRow<T>> packTiles<T>(
   for (final (tile, size) in tiles) {
     if (size != TileSize.small) {
       flush();
-      rows.add((first: tile, second: null, size: size));
+      rows.add((first: tile, second: null, size: size, right: false));
     } else if (oneColumn) {
-      rows.add((first: tile, second: null, size: size));
+      rows.add((first: tile, second: null, size: size, right: false));
     } else if (waiting case final first?) {
-      rows.add((first: first, second: tile, size: size));
+      rows.add((first: first, second: tile, size: size, right: false));
       waiting = null;
+    } else if (right?.call(tile) ?? false) {
+      rows.add((first: tile, second: null, size: size, right: true));
     } else {
       waiting = tile;
     }

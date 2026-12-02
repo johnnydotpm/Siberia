@@ -37,6 +37,24 @@ void main() {
       ]);
     });
 
+    test('a tile put on the right is saved so, and forgets it when it is '
+        'moved or grows', () {
+      final right = TodayTiles.defaults.moved(
+        TodayTile.attendance,
+        before: TodayTile.messages,
+        right: true,
+      );
+      expect(right.right, {TodayTile.attendance});
+      expect(TodayTiles.decode(right.encode()), right);
+      expect(right.encode(), contains('attendance:small:right'));
+      expect(right, isNot(TodayTiles.defaults));
+      expect(right.moved(TodayTile.attendance).right, isEmpty);
+      expect(right.resized(TodayTile.attendance, TileSize.small).right, {
+        TodayTile.attendance,
+      });
+      expect(right.resized(TodayTile.attendance, TileSize.wide).right, isEmpty);
+    });
+
     test('a size a tile does not come in is not taken', () {
       expect(
         TodayTiles.defaults
@@ -60,13 +78,39 @@ void main() {
         ('f', TileSize.small),
       ]);
       expect(rows, [
-        (first: 'a', second: 'b', size: TileSize.small),
-        (first: 'c', second: null, size: TileSize.wide),
+        (first: 'a', second: 'b', size: TileSize.small, right: false),
+        (first: 'c', second: null, size: TileSize.wide, right: false),
         // Alone before a wider tile: half its row stays empty.
-        (first: 'd', second: null, size: TileSize.small),
-        (first: 'e', second: null, size: TileSize.large),
-        (first: 'f', second: null, size: TileSize.small),
+        (first: 'd', second: null, size: TileSize.small, right: false),
+        (first: 'e', second: null, size: TileSize.large, right: false),
+        (first: 'f', second: null, size: TileSize.small, right: false),
       ]);
+    });
+
+    test('a small tile put on the right takes the right half of a row it '
+        'starts, and pairs up as the second of one it does not', () {
+      final rows = packTiles([
+        ('a', TileSize.small),
+        ('b', TileSize.small),
+        ('c', TileSize.small),
+        ('d', TileSize.small),
+      ], right: (tile) => tile == 'a' || tile == 'd');
+      expect(rows, [
+        (first: 'a', second: null, size: TileSize.small, right: true),
+        (first: 'b', second: 'c', size: TileSize.small, right: false),
+        (first: 'd', second: null, size: TileSize.small, right: true),
+      ]);
+      final paired = packTiles([
+        ('a', TileSize.small),
+        ('b', TileSize.small),
+      ], right: (tile) => tile == 'b');
+      expect(paired.single.second, 'b');
+      final column = packTiles(
+        [('a', TileSize.small)],
+        oneColumn: true,
+        right: (_) => true,
+      );
+      expect(column.single.right, isFalse);
     });
 
     test('in one column, every tile has a row', () {
