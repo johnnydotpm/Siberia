@@ -101,10 +101,10 @@ class _TodayEditorState extends State<_TodayEditor> {
   /// Places swapped a moment ago settle before the next swap.
   final _sinceSwap = Stopwatch();
 
-  /// The row just below the tiles other than the carried one: the lowest
-  /// it can go. A tile alone in the last row gets no row below, for the
-  /// row it leaves would go and bring it back up.
-  int? _below;
+  /// The rows shown while a tile is carried: one below it from the start,
+  /// one more each time it comes to the middle of the last, up to
+  /// [_maxRows]; they go again as it goes back up.
+  int _reach = 0;
 
   /// A move of the carried tile held back by [_swapNow], made once it may
   /// be, or when the tile is let go.
@@ -207,12 +207,13 @@ class _TodayEditorState extends State<_TodayEditor> {
       _carriedSize = _sizeOf(item);
       _blocks = blocks;
       _places = places;
-      _below = places
-          ?.where((place) => place.tile != item)
-          .fold<int>(
-            0,
-            (most, place) => math.max(most, place.spot.row + place.size.rows),
-          );
+      final own = places?.where((place) => place.tile == item).firstOrNull;
+      _reach = own == null
+          ? 0
+          : math.min(
+              own.spot.row + own.size.rows + 1,
+              _rowLimit(places!, own.tile),
+            );
     });
   }
 
@@ -240,15 +241,31 @@ class _TodayEditorState extends State<_TodayEditor> {
     final column = cells.oneColumn
         ? cells.size.width
         : (cells.size.width - _tileGap) / 2;
+    final span =
+        places.where((place) => place.tile == carried).firstOrNull?.size.rows ??
+        1;
+    // The middle of its first cell: of the tile, unless it is two rows tall.
+    final first = span == 2 ? (size.height - _tileGap) / 2 : size.height;
     final point =
         cells.globalToLocal(details.offset) +
-        Offset(
-          math.min(size.width, column) / 2,
-          math.min(size.height, _tileRowHeight) / 2,
-        );
+        Offset(math.min(size.width, column) / 2, first / 2);
     final cell = cells.cellAt(point);
-    final spot = (column: cell.column, row: cell.row.clamp(0, _below ?? 0));
+    var spot = cell;
     final List<TilePlace<TodayTile>> next;
+    if (!cells.oneColumn) {
+      // More rows show as the tile nears the last; they go again only
+      // once it is a row back up, so none comes and goes at an edge.
+      final at = cells.rowAt(point.dy);
+      final reach = math.min(
+        math.max(
+          math.min(_reach, at.floor() + span + 1),
+          (at + 1.5).floor() + span - 1,
+        ),
+        _rowLimit(places, carried),
+      );
+      if (reach != _reach) setState(() => _reach = reach);
+      spot = (column: cell.column, row: cell.row.clamp(0, reach - span));
+    }
     if (cells.oneColumn) {
       final moving = places.firstWhere((place) => place.tile == carried);
       final over = places.indexWhere(
@@ -338,7 +355,7 @@ class _TodayEditorState extends State<_TodayEditor> {
       _carriedSize = null;
       _blocks = null;
       _places = null;
-      _below = null;
+      _reach = 0;
     });
   }
 
@@ -564,11 +581,8 @@ class _TodayEditorState extends State<_TodayEditor> {
             (place.spot.column + column, place.spot.row + row),
     };
     final rows = math.max(
-      places.fold(
-        0,
-        (most, place) => math.max(most, place.spot.row + place.size.rows),
-      ),
-      _carried is TodayTile && !oneColumn ? (_below ?? -1) + 1 : 0,
+      _rowsOf(places),
+      _carried is TodayTile && !oneColumn ? _reach : 0,
     );
     final grid = _TileGrid(
       key: _cells,
@@ -582,10 +596,12 @@ class _TodayEditorState extends State<_TodayEditor> {
                   key: ValueKey('free-$column-$row'),
                   spot: (column: column, row: row),
                   size: TileSize.small,
-                  child: _FreeWell(
-                    key: ValueKey('today-free-$column-$row'),
-                    label: _still ? context.tr('todayFree') : null,
-                    onTap: () => _showTodayGallery(context, controller),
+                  child: _Appear(
+                    child: _FreeWell(
+                      key: ValueKey('today-free-$column-$row'),
+                      label: _still ? context.tr('todayFree') : null,
+                      onTap: () => _showTodayGallery(context, controller),
+                    ),
                   ),
                 ),
         for (final place in places)
@@ -1020,6 +1036,65 @@ class _SpringRectState extends State<_SpringRect>
 
 /// Moves its child smoothly from where it stood to where a change of order
 /// puts it. Places are measured against [area], so scrolling moves nothing.
+/// The rows [places] take.
+int _rowsOf(Iterable<TilePlace<TodayTile>> places) => places.fold(
+  0,
+  (most, place) => math.max(most, place.spot.row + place.size.rows),
+);
+
+/// As many rows as a carried tile may show: [_maxRows], or more where the
+/// other tiles already take more.
+int _rowLimit(List<TilePlace<TodayTile>> places, TodayTile carried) =>
+    math.max(_maxRows, _rowsOf(places.where((place) => place.tile != carried)));
+
+const _maxRows = 5;
+
+/// [child] fading and growing in when it first shows.
+class _Appear extends StatefulWidget {
+  const _Appear({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_Appear> createState() => _AppearState();
+}
+
+class _AppearState extends State<_Appear> with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 360),
+  );
+  late final _curve = CurvedAnimation(
+    parent: _controller,
+    curve: const Interval(0.2, 1, curve: Curves.easeOutCubic),
+  );
+  late final _scale = Tween(begin: 0.9, end: 1.0).animate(_curve);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_controller.isDismissed) return;
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      _controller.value = 1;
+    } else {
+      _controller.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _curve.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: _curve,
+    child: ScaleTransition(scale: _scale, child: widget.child),
+  );
+}
+
 class _Flip extends StatefulWidget {
   const _Flip({required this.area, required this.child, super.key});
 

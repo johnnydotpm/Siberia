@@ -491,6 +491,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    // One row below shows at once.
     await carry('attendance', 'today-free-0-1', rows: 2);
     expect(controller.todayTiles.spots[TodayTile.attendance], (
       column: 0,
@@ -509,9 +510,8 @@ void main() {
     expect(attendance.right, lessThan(row.center.dx));
 
     await _edit(tester);
-    await carry('grades', 'today-free-1-0', rows: 3);
-    // Alone in the last row, it gets no row below: that one would go.
-    await carry('attendance', 'today-free-1-1', rows: 2);
+    await carry('grades', 'today-free-1-0', rows: 2);
+    await carry('attendance', 'today-free-1-1', rows: 3);
     expect(controller.todayTiles.spots[TodayTile.grades], (column: 1, row: 0));
     expect(controller.todayTiles.spots[TodayTile.attendance], (
       column: 1,
@@ -753,6 +753,72 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(controller.todayTiles.spots[TodayTile.attendance], (
+      column: 0,
+      row: 1,
+    ));
+    expect(tester.takeException(), isNull);
+    await _done(tester, controller);
+  });
+
+  testWidgets('a carried tile shows a row below at once and one more at '
+      'the middle of the last, five at most; dropped there, it stays', (
+    tester,
+  ) async {
+    final controller = await _pump(tester);
+    await _edit(tester);
+    Offset middle(int row) => Offset(
+      tester.getCenter(_key('today-edit-tile-grades')).dx,
+      tester.getCenter(_key('today-edit-tile-grades')).dy +
+          row *
+              (tester.getRect(_key('today-edit-tile-lucky')).top -
+                  tester.getRect(_key('today-edit-tile-attendance')).top),
+    );
+    bool shows(int row) => tester.any(_key('today-free-1-$row'));
+
+    final gesture = await tester.startGesture(middle(1));
+    await tester.pump(const Duration(milliseconds: 400));
+    await gesture.moveBy(const Offset(0, 4));
+    await tester.pump();
+    // Messages lifted from the second row: the third shows, the fourth not.
+    expect([shows(2), shows(3)], [true, false]);
+    // The tile's middle is that of its first cell, a little above the
+    // finger on a tile taller than a row.
+    await gesture.moveTo(middle(2) - const Offset(0, 30));
+    await tester.pump();
+    expect(shows(3), isFalse);
+    await gesture.moveTo(middle(2) + const Offset(0, 24));
+    await tester.pump();
+    expect(shows(3), isTrue);
+    for (final row in [3, 4, 5, 6]) {
+      await gesture.moveTo(middle(row) + const Offset(0, 24));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    expect([shows(4), shows(5)], [true, false]);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(controller.todayTiles.spots[TodayTile.messages], (
+      column: 0,
+      row: 4,
+    ));
+    // The rows between stay.
+    expect(_key('today-free-0-2'), findsOneWidget);
+    expect(_key('today-free-1-3'), findsOneWidget);
+
+    // Back up, the rows below go again.
+    final back = await tester.startGesture(
+      tester.getCenter(_key('today-edit-tile-messages')),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await back.moveBy(const Offset(0, 4));
+    await tester.pump();
+    await back.moveTo(middle(1) + const Offset(0, 4));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect([shows(2), shows(3)], [true, false]);
+    await back.up();
+    await tester.pumpAndSettle();
+    expect(controller.todayTiles.spots[TodayTile.messages], (
       column: 0,
       row: 1,
     ));

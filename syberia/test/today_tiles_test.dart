@@ -87,17 +87,18 @@ void main() {
   });
 
   group('the grid', () {
-    test('tiles stand on their places, and rows left empty go', () {
+    test('tiles stand on their places; rows left empty between them stay, '
+        'those above go', () {
       expect(
         arrangeTiles([
-          ('a', TileSize.small, (column: 1, row: 0)),
-          ('b', TileSize.small, (column: 1, row: 5)),
-          ('c', TileSize.tall, (column: 0, row: 1)),
+          ('a', TileSize.small, (column: 1, row: 2)),
+          ('b', TileSize.small, (column: 1, row: 6)),
+          ('c', TileSize.tall, (column: 0, row: 3)),
         ]),
         [
           (tile: 'a', size: TileSize.small, spot: (column: 1, row: 0)),
           (tile: 'c', size: TileSize.tall, spot: (column: 0, row: 1)),
-          (tile: 'b', size: TileSize.small, spot: (column: 1, row: 3)),
+          (tile: 'b', size: TileSize.small, spot: (column: 1, row: 4)),
         ],
       );
     });

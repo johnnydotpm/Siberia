@@ -672,8 +672,8 @@ class TodayTiles {
   bool flagOf(TodayTile tile) =>
       tiles.firstWhere((entry) => entry.tile == tile).visible;
 
-  /// The shown tiles where they stand. Unless [compact], rows left empty
-  /// stay.
+  /// The shown tiles where they stand. Unless not [compact], rows above
+  /// the first are taken out.
   List<TilePlace<TodayTile>> standing(
     bool Function(TodayTile tile) shows, {
     bool compact = true,
@@ -712,8 +712,8 @@ class TodayTiles {
   TodayTiles withVisible(TodayTile tile, bool visible) =>
       _map(tile, (entry) => (tile: tile, size: entry.size, visible: visible));
 
-  /// The tiles of [grid] on its places, rows left empty taken out, in the
-  /// order they are read in. Tiles not in it keep theirs.
+  /// The tiles of [grid] on its places, rows above the first taken out, in
+  /// the order they are read in. Tiles not in it keep theirs.
   TodayTiles arranged(List<TilePlace<TodayTile>> grid) {
     final compact = arrangeTiles([
       for (final place in grid) (place.tile, place.size, place.spot),
@@ -842,8 +842,8 @@ List<TilePlace<T>> _packed<T>(
 /// Lays [tiles] out in the grid of two columns: each on its place, or when
 /// that is taken or has no place, on the first free one after it, read row
 /// by row. Those without a place come after the others, in their order. A
-/// wide or large tile starts in the left column. Rows that are left empty
-/// are taken out, unless not [compact].
+/// wide or large tile starts in the left column. Rows left empty between
+/// tiles stay; those above the first are taken out, unless not [compact].
 List<TilePlace<T>> arrangeTiles<T>(
   List<(T, TileSize, TileSpot?)> tiles, {
   bool compact = true,
@@ -872,18 +872,16 @@ List<TilePlace<T>> arrangeTiles<T>(
     grid.add((tile: tile, size: size, spot: _firstFree(grid, size, from)));
   }
   var result = grid;
-  if (compact) {
-    final used = {
-      for (final place in grid)
-        for (var row = 0; row < place.size.rows; row++) place.spot.row + row,
-    }.toList()..sort();
-    final index = {for (final (at, row) in used.indexed) row: at};
+  if (compact && grid.isNotEmpty) {
+    final top = grid
+        .map((place) => place.spot.row)
+        .reduce((a, b) => a < b ? a : b);
     result = [
       for (final place in grid)
         (
           tile: place.tile,
           size: place.size,
-          spot: (column: place.spot.column, row: index[place.spot.row]!),
+          spot: (column: place.spot.column, row: place.spot.row - top),
         ),
     ];
   }

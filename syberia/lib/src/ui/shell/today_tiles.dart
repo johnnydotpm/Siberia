@@ -236,6 +236,19 @@ class _RenderTileGrid extends RenderBox
     size = constraints.constrain(Size(width, _total(heights)));
   }
 
+  /// Where [dy] falls, counted in rows: 1.5 is the middle of the second.
+  /// Each row reaches half a gap up and down; below the last the rows go
+  /// on, as tall as the least.
+  double rowAt(double dy) {
+    for (var row = 0; row < _tops.length; row++) {
+      final from = _tops[row] - _tileGridGap / 2;
+      final span = _heights[row] + _tileGridGap;
+      if (dy < from + span) return row + ((dy - from) / span).clamp(0.0, 1.0);
+    }
+    final past = dy - _total(_heights) - _tileGridGap / 2;
+    return _tops.length + past / (_tileRowHeight + _tileGridGap);
+  }
+
   /// The cell [local] falls in. Below the last row the rows go on, as tall
   /// as the least.
   TileSpot cellAt(Offset local) {
