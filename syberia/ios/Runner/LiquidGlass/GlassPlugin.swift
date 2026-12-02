@@ -35,6 +35,7 @@ enum LiquidGlass {
     registrar.register(
       GlassSegmentedFactory(messenger: messenger), withId: "siberia/glass_segmented")
     registrar.register(GlassSwitchFactory(messenger: messenger), withId: "siberia/glass_switch")
+    registrar.register(GlassShapeFactory(messenger: messenger), withId: "siberia/glass_shape")
   }
 
   /// Asks before something that cannot be undone, the way iOS asks: an
