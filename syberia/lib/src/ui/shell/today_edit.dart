@@ -101,6 +101,11 @@ class _TodayEditorState extends State<_TodayEditor> {
   /// Places swapped a moment ago settle before the next swap.
   final _sinceSwap = Stopwatch();
 
+  /// The row just below the tiles other than the carried one: the lowest
+  /// it can go. A tile alone in the last row gets no row below, for the
+  /// row it leaves would go and bring it back up.
+  int? _below;
+
   /// A move of the carried tile held back by [_swapNow], made once it may
   /// be, or when the tile is let go.
   DragTargetDetails<Object>? _heldMove;
@@ -202,6 +207,12 @@ class _TodayEditorState extends State<_TodayEditor> {
       _carriedSize = _sizeOf(item);
       _blocks = blocks;
       _places = places;
+      _below = places
+          ?.where((place) => place.tile != item)
+          .fold<int>(
+            0,
+            (most, place) => math.max(most, place.spot.row + place.size.rows),
+          );
     });
   }
 
@@ -216,7 +227,7 @@ class _TodayEditorState extends State<_TodayEditor> {
   }
 
   /// The carried tile to the cell under the middle of its first cell,
-  /// wherever the finger holds it; a row below the last is there to take
+  /// wherever the finger holds it; a row below the others is there to take
   /// it. With large text, where every tile has a row, it goes before or
   /// after the one there.
   void _moveTileTo(DragTargetDetails<Object> details, {bool now = false}) {
@@ -235,12 +246,8 @@ class _TodayEditorState extends State<_TodayEditor> {
           math.min(size.width, column) / 2,
           math.min(size.height, _tileRowHeight) / 2,
         );
-    final rows = places.fold(
-      0,
-      (most, place) => math.max(most, place.spot.row + place.size.rows),
-    );
     final cell = cells.cellAt(point);
-    final spot = (column: cell.column, row: cell.row.clamp(0, rows));
+    final spot = (column: cell.column, row: cell.row.clamp(0, _below ?? 0));
     final List<TilePlace<TodayTile>> next;
     if (cells.oneColumn) {
       final moving = places.firstWhere((place) => place.tile == carried);
@@ -331,6 +338,7 @@ class _TodayEditorState extends State<_TodayEditor> {
       _carriedSize = null;
       _blocks = null;
       _places = null;
+      _below = null;
     });
   }
 
@@ -555,12 +563,13 @@ class _TodayEditorState extends State<_TodayEditor> {
           for (var column = 0; column < place.size.columns; column++)
             (place.spot.column + column, place.spot.row + row),
     };
-    final rows =
-        places.fold(
-          0,
-          (most, place) => math.max(most, place.spot.row + place.size.rows),
-        ) +
-        (_carried is TodayTile && !oneColumn ? 1 : 0);
+    final rows = math.max(
+      places.fold(
+        0,
+        (most, place) => math.max(most, place.spot.row + place.size.rows),
+      ),
+      _carried is TodayTile && !oneColumn ? (_below ?? -1) + 1 : 0,
+    );
     final grid = _TileGrid(
       key: _cells,
       oneColumn: oneColumn,

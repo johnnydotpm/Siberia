@@ -473,16 +473,17 @@ void main() {
     // One row: grades and attendance.
     expect(_key('today-free-0-1'), findsNothing);
 
-    Future<void> carry(String tile, String to, {required int below}) async {
+    Future<void> carry(String tile, String to, {required int rows}) async {
       final gesture = await tester.startGesture(
         tester.getCenter(_key('today-edit-tile-$tile')),
       );
       await tester.pump(const Duration(milliseconds: 400));
       await gesture.moveBy(const Offset(0, 8));
       await tester.pump();
-      // Carried, a free row shows below.
-      expect(_key('today-free-0-$below'), findsOneWidget);
-      expect(_key('today-free-1-$below'), findsOneWidget);
+      // Carried, a row below the other tiles shows, and no more.
+      expect(_key('today-free-1-${rows - 1}'), findsOneWidget);
+      expect(_key('today-free-0-$rows'), findsNothing);
+      expect(_key('today-free-1-$rows'), findsNothing);
       await gesture.moveTo(tester.getCenter(_key(to)));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
@@ -490,7 +491,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await carry('attendance', 'today-free-0-1', below: 1);
+    await carry('attendance', 'today-free-0-1', rows: 2);
     expect(controller.todayTiles.spots[TodayTile.attendance], (
       column: 0,
       row: 1,
@@ -508,8 +509,9 @@ void main() {
     expect(attendance.right, lessThan(row.center.dx));
 
     await _edit(tester);
-    await carry('grades', 'today-free-1-0', below: 2);
-    await carry('attendance', 'today-free-1-1', below: 2);
+    await carry('grades', 'today-free-1-0', rows: 3);
+    // Alone in the last row, it gets no row below: that one would go.
+    await carry('attendance', 'today-free-1-1', rows: 2);
     expect(controller.todayTiles.spots[TodayTile.grades], (column: 1, row: 0));
     expect(controller.todayTiles.spots[TodayTile.attendance], (
       column: 1,
