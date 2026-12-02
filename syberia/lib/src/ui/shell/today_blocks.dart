@@ -96,8 +96,19 @@ class _TodayBlocks {
         .where((number) => number.isFor(now))
         .toList();
     if (numbers.isEmpty) return null;
-    // In the glass design it is one of the widgets, while they show.
-    if (glassWidgets) return null;
+    // In the glass design it is one of the tiles: among the figures while
+    // they show, else a grid of its own.
+    if (glassTiles) {
+      if (controller.todayLayout.shows(TodayBlock.summary)) return null;
+      return _GlassWidgets(
+        controller,
+        items: _shownTiles(
+          controller,
+          lucky: numbers,
+          only: const {TodayTile.lucky},
+        ),
+      );
+    }
     return Card(
       key: const ValueKey('today-lucky-numbers'),
       child: Column(
@@ -134,20 +145,20 @@ class _TodayBlocks {
     );
   }
 
-  /// Whether the figures show as the glass design's widgets, the lucky
-  /// number among them.
-  bool get glassWidgets =>
-      glass &&
-      !controller.together &&
-      controller.todayLayout.visible.contains(TodayBlock.summary);
+  /// Whether the figures show as the glass design's tiles, the lucky number
+  /// among them.
+  bool get glassTiles => glass && !controller.together;
 
   Widget? summary() {
-    if (glassWidgets) {
-      final lucky =
-          controller.todayLayout.visible.contains(TodayBlock.luckyNumber)
-          ? data.luckyNumbers.where((number) => number.isFor(now)).toList()
-          : const <LuckyNumber>[];
-      return _GlassWidgets(controller, lucky: lucky);
+    if (glassTiles) {
+      final items = _shownTiles(
+        controller,
+        lucky: controller.todayLayout.shows(TodayBlock.luckyNumber)
+            ? data.luckyNumbers.where((number) => number.isFor(now)).toList()
+            : const <LuckyNumber>[],
+      );
+      if (items.isEmpty) return null;
+      return _GlassWidgets(controller, items: items);
     }
     return _Summary(controller);
   }

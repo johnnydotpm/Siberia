@@ -108,6 +108,7 @@ class AppRepository {
   static const _messageListStyleKey = 'message_list_style_v1';
   static const _gradesViewKey = 'grades_view_v1';
   static const _todayLayoutKey = 'today_layout_v1';
+  static const _todayTilesKey = 'today_tiles_v1';
   static const _todayNewsKey = 'today_news_v1';
   static const _dismissedUpdateKey = 'dismissed_update_version_v1';
 
@@ -1271,6 +1272,16 @@ class AppRepository {
   Future<void> saveTodayLayout(TodayLayout layout) async =>
       (await _preferences).setStringList(_todayLayoutKey, layout.encode());
 
+  /// The tiles of a glass Today as the user arranged them; null until they
+  /// do.
+  Future<TodayTiles?> loadTodayTiles() async {
+    final saved = (await _preferences).getStringList(_todayTilesKey);
+    return saved == null ? null : TodayTiles.decode(saved);
+  }
+
+  Future<void> saveTodayTiles(TodayTiles tiles) async =>
+      (await _preferences).setStringList(_todayTilesKey, tiles.encode());
+
   Future<Map<String, String>> loadSubjectShortNames() async {
     await _ensureReady();
     return _shortNames(_ownKey(_subjectShortNamesKey));
@@ -1405,6 +1416,7 @@ class AppRepository {
       _messageListStyleKey,
       _gradesViewKey,
       _todayLayoutKey,
+      _todayTilesKey,
       _autoSyncKey,
       _wallpaperColorsKey,
     ]) {

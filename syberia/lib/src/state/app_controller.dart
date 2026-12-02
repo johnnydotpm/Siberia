@@ -87,6 +87,7 @@ class AppController extends ChangeNotifier {
 
   /// Null until the user arranges Today: then it follows the role.
   TodayLayout? _todayLayout;
+  TodayTiles? _todayTiles;
   Map<String, DateTime> _doneHomework = const {};
   SyncNews? _syncNews;
   Timer? _homeWidgetDebounce;
@@ -458,6 +459,13 @@ class AppController extends ChangeNotifier {
   TodayLayout get todayLayout =>
       _todayLayout ??
       (isParent ? TodayLayout.parentDefaults : TodayLayout.defaults);
+  TodayTiles get todayTiles => _todayTiles ?? TodayTiles.defaults;
+
+  /// Whether [tile] shows on a glass Today. The figures go with the summary
+  /// block, the lucky number with its own block.
+  bool showsTodayTile(TodayTile tile) => tile == TodayTile.lucky
+      ? todayLayout.shows(TodayBlock.luckyNumber)
+      : todayLayout.shows(TodayBlock.summary) && todayTiles.flagOf(tile);
 
   /// What the last sync brought, until it is seen or dismissed.
   SyncNews? get syncNews => _syncNews;
@@ -558,6 +566,7 @@ class AppController extends ChangeNotifier {
     _showTimetableBreaks = await _repository.loadShowTimetableBreaks();
     _gradesView = await _repository.loadGradesView();
     _todayLayout = await _repository.loadTodayLayout();
+    _todayTiles = await _repository.loadTodayTiles();
     _excuseSignature = await _repository.loadExcuseSignature();
     _autoSyncOnOpen = await _repository.loadAutoSyncOnOpen();
   }
@@ -1629,6 +1638,62 @@ class AppController extends ChangeNotifier {
     notifyListeners();
     await _repository.saveTodayLayout(layout);
   }
+
+  Future<void> setTodayTiles(TodayTiles tiles) async {
+    if (_todayTiles == tiles) return;
+    _todayTiles = tiles;
+    notifyListeners();
+    await _repository.saveTodayTiles(tiles);
+  }
+
+  Future<void> removeTodayTile(TodayTile tile) => tile == TodayTile.lucky
+      ? setTodayLayout(todayLayout.withVisible(TodayBlock.luckyNumber, false))
+      : setTodayTiles(todayTiles.withVisible(tile, false));
+
+  /// [tile] back on Today, last in the grid.
+  Future<void> addTodayTile(TodayTile tile) async {
+    var tiles = todayTiles.moved(tile);
+    var layout = todayLayout;
+    if (tile == TodayTile.lucky) {
+      layout =
+          layout.blocks.any((entry) => entry.block == TodayBlock.luckyNumber)
+          ? layout.withVisible(TodayBlock.luckyNumber, true)
+          : TodayLayout(
+              List.unmodifiable([
+                ...layout.blocks,
+                (block: TodayBlock.luckyNumber, visible: true),
+              ]),
+            );
+    } else if (!layout.shows(TodayBlock.summary)) {
+      // The figures were all off: only this one comes back.
+      for (final other in TodayTile.values) {
+        if (other != TodayTile.lucky) {
+          tiles = tiles.withVisible(other, other == tile);
+        }
+      }
+      layout = layout.withVisible(TodayBlock.summary, true);
+    } else {
+      tiles = tiles.withVisible(tile, true);
+    }
+    await setTodayTiles(tiles);
+    await setTodayLayout(layout);
+  }
+
+  Future<void> moveTodayTile(TodayTile tile, {TodayTile? before}) =>
+      setTodayTiles(todayTiles.moved(tile, before: before));
+
+  Future<void> resizeTodayTile(TodayTile tile, TileSize size) =>
+      setTodayTiles(todayTiles.resized(tile, size));
+
+  Future<void> removeTodayBlock(TodayBlock block) =>
+      setTodayLayout(todayLayout.withVisible(block, false));
+
+  /// [block] back on Today, last.
+  Future<void> addTodayBlock(TodayBlock block) =>
+      setTodayLayout(todayLayout.moved(block).withVisible(block, true));
+
+  Future<void> moveTodayBlock(TodayBlock block, {TodayBlock? before}) =>
+      setTodayLayout(todayLayout.moved(block, before: before));
 
   /// The settings of the grade average; in the view together, of every
   /// profile in it.

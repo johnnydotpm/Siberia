@@ -772,127 +772,6 @@ class _GlassHolidayCard extends StatelessWidget {
   }
 }
 
-/// The figures as small widgets, two to a row: the average with how the
-/// grades spread, attendance with its ring, the unread messages with who
-/// they are from, and the lucky number. One a row with large text.
-class _GlassWidgets extends StatelessWidget {
-  const _GlassWidgets(this.controller, {required this.lucky});
-  final AppController controller;
-  final List<LuckyNumber> lucky;
-
-  @override
-  Widget build(BuildContext context) {
-    final data = controller.snapshot;
-    final settings = controller.gradeAverage;
-    final semester = _preferredSemester(data.grades);
-    final grades = data.grades
-        .where((grade) => grade.semester == semester)
-        .toList();
-    final average = settings.average(grades);
-    final present = data.attendance
-        .where((item) => item.kind.countsAsPresence)
-        .length;
-    final toExcuse = _absencesToExcuse(data, DateTime.now()).length;
-    final unread = data.messages.where((item) => item.unread).toList()
-      ..sort((a, b) => b.receivedAt.compareTo(a.receivedAt));
-    final senders = {for (final message in unread) message.sender}.toList();
-    final brightness = Theme.of(context).brightness;
-    final tiles = <Widget>[
-      _GlassTile(
-        key: const ValueKey('summary-grades'),
-        label: context.tr('averageGrade'),
-        value: average == null ? '–' : _decimal(context, average),
-        below: _GlassGradeSpread(grades, settings: settings),
-        caption: grades.isEmpty
-            ? null
-            : _plural(context, grades.length, 'grades'),
-        onTap: () => controller.selectTab(_Pages.grades),
-      ),
-      _GlassTile(
-        key: const ValueKey('summary-absences'),
-        label: context.tr('attendanceRate'),
-        value: data.attendance.isEmpty
-            ? '–'
-            : _percent(context, present / data.attendance.length * 100),
-        trailing: data.attendance.isEmpty
-            ? null
-            : _GlassRing(present / data.attendance.length),
-        caption: toExcuse == 0
-            ? null
-            : '${context.tr('todayToExcuse')}: $toExcuse',
-        onTap: () => controller.selectTab(_Pages.attendance),
-      ),
-      _GlassTile(
-        key: const ValueKey('summary-messages'),
-        label: context.tr('messagesUnread'),
-        value: '${data.unreadMessages}',
-        trailing: senders.isEmpty ? null : _GlassAvatars(senders.take(3)),
-        caption: senders.isEmpty
-            ? context.tr('messagesAllRead')
-            : senders.length == 1
-            ? context.trArgs('todayUnreadFrom', {'sender': senders.first})
-            : context.trArgs('todayUnreadFromMore', {
-                'sender': senders.first,
-                'more': '${senders.length - 1}',
-              }),
-        onTap: () => controller.selectTab(_Pages.messages),
-      ),
-      for (final number in lucky)
-        Builder(
-          builder: (context) {
-            final tone = SubjectColors.tone(46, brightness);
-            return _GlassTile(
-              key: ValueKey('today-lucky-number-${number.source ?? ''}'),
-              label: context.tr('luckyNumbers'),
-              mark: number.source,
-              value: '${number.number}',
-              trailing: AppIcon(
-                Icons.casino_outlined,
-                size: 28,
-                color: tone.accent,
-              ),
-              caption: context.tr('luckyNumberToday'),
-              // Lighter than the tone, as the mockup's warm tile.
-              background: Color.alphaBlend(
-                tone.background.withValues(alpha: 0.6),
-                _glassCardColor(context),
-              ),
-              foreground: tone.foreground,
-            );
-          },
-        ),
-    ];
-    if (_glassLargeText(context)) {
-      return Column(
-        key: const ValueKey('today-widgets'),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: _spaced(tiles, 12),
-      );
-    }
-    return Column(
-      key: const ValueKey('today-widgets'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: _spaced([
-        for (var index = 0; index < tiles.length; index += 2)
-          // The two of a row as tall as the taller; the last alone
-          // across the row.
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(child: tiles[index]),
-                if (index + 1 < tiles.length) ...[
-                  const SizedBox(width: 12),
-                  Expanded(child: tiles[index + 1]),
-                ],
-              ],
-            ),
-          ),
-      ], 12),
-    );
-  }
-}
-
 /// One of Today's widgets: what it shows, its figure, and a line under it.
 class _GlassTile extends StatelessWidget {
   const _GlassTile({
@@ -905,7 +784,6 @@ class _GlassTile extends StatelessWidget {
     this.background,
     this.foreground,
     this.onTap,
-    super.key,
   });
 
   final String label;
