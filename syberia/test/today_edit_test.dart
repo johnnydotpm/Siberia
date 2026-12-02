@@ -171,6 +171,30 @@ void main() {
     await _done(tester, controller);
   });
 
+  testWidgets('a small tile left alone keeps its half of the row', (
+    tester,
+  ) async {
+    for (final scale in const [1.0, 1.6]) {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      final controller = await _pump(tester);
+      await _edit(tester);
+      for (final tile in const ['grades', 'messages', 'lucky']) {
+        await tester.tap(_key('today-remove-tile-$tile'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(_key('glass-bar-button-today-done'));
+      await tester.pumpAndSettle();
+
+      final row = tester.getSize(_key('today-widgets')).width;
+      final tile = tester.getSize(_key('summary-absences')).width;
+      // With large text every tile has its row whole.
+      expect(tile, moreOrLessEquals(scale > 1 ? row : (row - 12) / 2));
+      expect(tester.takeException(), isNull);
+      await _done(tester, controller);
+    }
+    tester.platformDispatcher.clearTextScaleFactorTestValue();
+  });
+
   testWidgets('a tile carried to another place stays there, and nothing '
       'else can be touched meanwhile', (tester) async {
     final controller = await _pump(tester);

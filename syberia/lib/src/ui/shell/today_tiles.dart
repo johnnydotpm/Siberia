@@ -22,8 +22,8 @@ List<_TileItem> _shownTiles(
 
 /// The figures as tiles of the sizes the user chose, two small ones to a
 /// row: the average, attendance, the unread messages and the lucky number.
-/// Every tile has a row of its own with large text, and a small one left
-/// alone in its row takes it whole.
+/// Every tile has a row of its own with large text. A small one left alone
+/// in its row keeps its half, and the other half stays empty.
 class _GlassWidgets extends StatelessWidget {
   const _GlassWidgets(this.controller, {required this.items});
   final AppController controller;
@@ -32,9 +32,10 @@ class _GlassWidgets extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final facts = _TileFacts(controller, DateTime.now());
+    final oneColumn = _glassLargeText(context);
     final rows = packTiles([
       for (final item in items) (item, item.size),
-    ], oneColumn: _glassLargeText(context));
+    ], oneColumn: oneColumn);
     return Column(
       key: const ValueKey('today-widgets'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -51,6 +52,15 @@ class _GlassWidgets extends StatelessWidget {
                   Expanded(child: _todayTile(context, facts, second)),
                 ],
               ),
+            )
+          else if (row.size == TileSize.small && !oneColumn)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: _todayTile(context, facts, row.first)),
+                const SizedBox(width: 12),
+                const Spacer(),
+              ],
             )
           else
             _todayTile(context, facts, row.first),
