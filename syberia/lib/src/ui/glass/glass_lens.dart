@@ -40,6 +40,8 @@ class GlassEdgeLens extends SingleChildRenderObjectWidget {
     required this.band,
     this.fold = 1,
     this.disperse = 0,
+    this.power = 2,
+    this.straight = 1,
     this.under,
     super.child,
     super.key,
@@ -49,7 +51,9 @@ class GlassEdgeLens extends SingleChildRenderObjectWidget {
   /// makes a capsule.
   final double radius;
 
-  /// How far from the edge the bending starts.
+  /// How far from the edge the bending starts, at most. The lens keeps to
+  /// the outer three fifths of a corner's radius, as a third party measured
+  /// iOS 27's (not verified).
   final double band;
 
   /// How far towards the middle of the glass its very edge reaches for what
@@ -63,13 +67,23 @@ class GlassEdgeLens extends SingleChildRenderObjectWidget {
   /// together, at the cost of a single reading of the page.
   final double disperse;
 
+  /// The roundness of the corners: 2 for circles, higher for corners that
+  /// hold on to the straight sides longer. [radius] is then that of the Lp
+  /// circle with this norm.
+  final double power;
+
+  /// How much the lens bends along the straight sides, against the corners.
+  final double straight;
+
   /// The glass the bent page is made into, if this lens is that glass's
   /// own.
   final GlassLook? under;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderGlassEdgeLens(radius, band, fold, disperse, under);
+      _RenderGlassEdgeLens(radius, band, fold, disperse, under)
+        ..power = power
+        ..straight = straight;
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) {
@@ -78,6 +92,8 @@ class GlassEdgeLens extends SingleChildRenderObjectWidget {
       ..band = band
       ..fold = fold
       ..disperse = disperse
+      ..power = power
+      ..straight = straight
       ..under = under;
   }
 }
@@ -127,6 +143,22 @@ class _RenderGlassEdgeLens extends RenderProxyBox {
     markNeedsPaint();
   }
 
+  double get power => _power;
+  double _power = 2;
+  set power(double value) {
+    if (_power == value) return;
+    _power = value;
+    markNeedsPaint();
+  }
+
+  double get straight => _straight;
+  double _straight = 1;
+  set straight(double value) {
+    if (_straight == value) return;
+    _straight = value;
+    markNeedsPaint();
+  }
+
   GlassLook? get under => _under;
   GlassLook? _under;
   set under(GlassLook? value) {
@@ -156,12 +188,15 @@ class _RenderGlassEdgeLens extends RenderProxyBox {
       super.paint(context, offset);
       return;
     }
+    final corner = math.min(radius, size.shortestSide / 2);
     final lens = (layer as _LensLayer?) ?? _LensLayer(program?.fragmentShader())
       ..glass = offset & size
-      ..radius = math.min(radius, size.shortestSide / 2)
-      ..band = band
+      ..radius = corner
+      ..band = math.min(band, corner * 0.6)
       ..fold = _bends ? fold.clamp(-1.0, 1.0) : 0
       ..disperse = disperse.clamp(0.0, 1.0)
+      ..power = math.max(power, 1)
+      ..straight = straight.clamp(0.0, 1.0)
       ..under = under;
     context.pushLayer(lens, super.paint, offset);
     layer = lens;
@@ -185,6 +220,8 @@ class _LensLayer extends ContainerLayer {
   double band = 0;
   double fold = 1;
   double disperse = 0;
+  double power = 2;
+  double straight = 1;
 
   /// The glass the bent page is made into, when the lens is part of it.
   GlassLook? under;
@@ -252,7 +289,9 @@ class _LensLayer extends ContainerLayer {
       ..setFloat(6, radius * scale)
       ..setFloat(7, band * scale)
       ..setFloat(8, fold)
-      ..setFloat(9, disperse);
+      ..setFloat(9, disperse)
+      ..setFloat(10, power)
+      ..setFloat(11, straight);
     return ui.ImageFilter.shader(shader);
   }
 

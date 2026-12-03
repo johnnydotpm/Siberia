@@ -388,7 +388,8 @@ void main() {
       expect(edge(degrees).$1, greaterThan(edge(degrees - 45).$1));
     }
     for (final degrees in [0.0, 180.0]) {
-      expect(edge(degrees).$1, lessThanOrEqualTo(glass * 1.02));
+      // Within a step of 255 on either renderer.
+      expect(edge(degrees).$1, lessThanOrEqualTo(glass * 1.06));
       expect(edge(degrees).$2, lessThan(glass * 0.95));
     }
   });

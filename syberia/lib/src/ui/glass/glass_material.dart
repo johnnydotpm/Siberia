@@ -118,6 +118,7 @@ class GlassLook {
     this.bend = 0,
     this.fold = 1,
     this.disperse = 0,
+    this.straight = 1,
     this.shadows = const [],
     this.visibility = 1,
   }) : veil = null;
@@ -131,6 +132,7 @@ class GlassLook {
     this.bend = 0,
     this.fold = 1,
     this.disperse = 0,
+    this.straight = 1,
     this.shadows = const [],
     this.visibility = 1,
   }) : blur = 0,
@@ -147,6 +149,7 @@ class GlassLook {
     required GlassRim rim,
     double bend = 0,
     double disperse = 0,
+    double straight = 1,
     List<BoxShadow> shadows = const [],
   }) {
     // Saturation moves every colour away from its own grey (Rec. 709 luma).
@@ -163,6 +166,7 @@ class GlassLook {
       rim: rim,
       bend: bend,
       disperse: disperse,
+      straight: straight,
       shadows: shadows,
     );
   }
@@ -196,6 +200,10 @@ class GlassLook {
   /// does where the renderer can bend. 0 keeps them together.
   final double disperse;
 
+  /// How much the lens bends along the straight sides, against its corners,
+  /// from 0 to 1. A panel that stands still bends the page little there.
+  final double straight;
+
   /// Shadows cast outside the glass. Nothing of them shows through it.
   final List<BoxShadow> shadows;
 
@@ -222,6 +230,7 @@ class GlassLook {
         bend: bend,
         fold: fold,
         disperse: disperse,
+        straight: straight,
         shadows: shadows,
         visibility: this.visibility * show,
       );
@@ -237,6 +246,7 @@ class GlassLook {
       bend: bend,
       fold: fold,
       disperse: disperse,
+      straight: straight,
       shadows: shadows,
       visibility: this.visibility * show,
     );
@@ -289,6 +299,7 @@ class GlassLook {
       bend: bend,
       fold: fold,
       disperse: disperse,
+      straight: straight,
       shadows: [
         for (final shadow in shadows)
           shadow.copyWith(
@@ -423,6 +434,12 @@ abstract final class GlassMaterial {
   /// How far from its edge the glass of a bar bends what shows through it.
   static const double _bend = 14;
 
+  /// How much a panel and a menu bend the page along their straight sides,
+  /// against their corners: on iOS 27 a panel that stands still bends it
+  /// little there (third-party screenshots; the shares are a guess).
+  static const double _panelStraight = 0.2;
+  static const double _menuStraight = 0.4;
+
   /// How much the rim of a bar, a panel or a menu parts the colours of what
   /// it bends. iOS 26 showed a faint rainbow there; on iOS 27 a third party
   /// measured under half a pixel of it.
@@ -511,6 +528,7 @@ abstract final class GlassMaterial {
     rim: GlassRim.even(Color(0xF2F5FFFF), dark: Color(0x1F000000)),
     bend: 24,
     disperse: _disperse,
+    straight: _panelStraight,
     shadows: _shadows,
   );
 
@@ -524,6 +542,7 @@ abstract final class GlassMaterial {
     rim: GlassRim.even(Color(0x3AB3D9FF), dark: Color(0x4D000000)),
     bend: 24,
     disperse: _disperse,
+    straight: _panelStraight,
   );
 
   /// The glass of a pull-down menu and of the side menu: the bars' own
@@ -541,6 +560,7 @@ abstract final class GlassMaterial {
     rim: _crispMenuGlint,
     bend: 18,
     disperse: _disperse,
+    straight: _menuStraight,
     shadows: _shadows,
   );
 
@@ -552,6 +572,7 @@ abstract final class GlassMaterial {
     rim: _menuGlint,
     bend: 18,
     disperse: _disperse,
+    straight: _menuStraight,
   );
 
   /// A lens of clear glass, as iOS 26 makes the knob of a switch and the

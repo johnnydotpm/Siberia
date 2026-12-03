@@ -54,11 +54,14 @@ class GlassPlate extends StatelessWidget {
     final content = child ?? const SizedBox.expand();
     final veil = look.veil;
     final bends = look.bend > 0 && GlassLens.available;
+    final corner = _lensCorner(shape, direction);
     GlassEdgeLens lens({GlassLook? under, Widget? child}) => GlassEdgeLens(
-      radius: _cornerRadius(shape, direction),
+      radius: corner.radius,
+      power: corner.power,
       band: look.bend,
       fold: look.fold * look.visibility,
       disperse: look.disperse * look.visibility,
+      straight: look.straight,
       under: under,
       child: child,
     );
@@ -102,6 +105,22 @@ class GlassPlate extends StatelessWidget {
 
 /// The radius of [shape]'s corners. A stadium, like any shape that does not
 /// say, is as round as its size allows.
+/// The corners of [shape] as the lens sees them: an Lp circle of [radius]
+/// with Lp norm [power]. A rounded rectangle has circles. Flutter's
+/// superellipse matches, to under a point, an L3 circle 1.42 times its
+/// radius, with the same point halfway round: measured off its outline in
+/// Flutter 3.47.
+({double radius, double power}) _lensCorner(
+  ShapeBorder shape,
+  TextDirection? direction,
+) => switch (shape) {
+  RoundedSuperellipseBorder() => (
+    radius: _cornerRadius(shape, direction) * 1.42,
+    power: 3,
+  ),
+  _ => (radius: _cornerRadius(shape, direction), power: 2),
+};
+
 double _cornerRadius(ShapeBorder shape, TextDirection? direction) {
   final corners = switch (shape) {
     RoundedRectangleBorder(:final borderRadius) => borderRadius,
