@@ -185,7 +185,8 @@ abstract final class _Baked {
 int get debugGlassImagesBaked => _Baked.debugBaked;
 
 /// The hairline iOS 26 draws at the edge of its glass: strongest at the very
-/// edge and gone a point further in.
+/// edge and gone a point further in. On its way to iOS 27's, a dark line
+/// goes under it, laid over the glass rather than added to it.
 class _RimPainter extends CustomPainter {
   const _RimPainter(
     this.shape,
@@ -205,70 +206,91 @@ class _RimPainter extends CustomPainter {
   /// Whether the rim is kept as an image; not while the glass fades in.
   final bool keep;
 
-  /// What an edge gets of the light when it faces it at half a right angle,
-  /// as every straight edge does.
-  static const double _aslant = math.sqrt1_2;
-
   @override
   void paint(Canvas canvas, Size size) {
+    if (rim.shade.a > 0) _paint(canvas, size, dark: true);
+    _paint(canvas, size, dark: false);
+  }
+
+  void _paint(Canvas canvas, Size size, {required bool dark}) {
     final width = (size.width * ratio).ceil();
     final height = (size.height * ratio).ceil();
     final image = !keep
         ? null
         : _Baked.image(
-            ('rim', shape, rim, direction, size, ratio),
+            ('rim', shape, rim, direction, size, ratio, dark),
             width,
             height,
             (canvas) {
               canvas.scale(ratio);
-              _draw(canvas, size);
+              _draw(canvas, size, dark: dark);
             },
           );
     if (image == null) {
-      _draw(canvas, size);
+      _draw(canvas, size, dark: dark);
       return;
     }
-    // Drawn in the rim's own way, as each stroke was: light is added.
+    // Drawn in the rim's own way, as each stroke was: light is added, the
+    // dark line laid over.
     _Baked.paint(
       canvas,
       image,
       ratio,
       Offset.zero & size,
-      blendMode: rim.blendMode,
+      blendMode: dark ? BlendMode.srcOver : rim.blendMode,
     );
   }
 
-  void _draw(Canvas canvas, Size size) {
+  void _draw(Canvas canvas, Size size, {required bool dark}) {
     final bounds = Offset.zero & size;
     final outline = shape.getOuterPath(bounds, textDirection: direction);
     final stroke = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.3
-      ..blendMode = rim.blendMode
+      ..blendMode = dark ? BlendMode.srcOver : rim.blendMode
       ..maskFilter = MaskFilter.blur(BlurStyle.normal, rim.softness);
     canvas
       ..save()
       // Only the inner half of the stroke is part of the glass.
       ..clipPath(outline);
-    if (rim.lit) {
-      _paintLit(canvas, bounds, outline, stroke);
+    if (dark) {
+      // Strongest where the edge runs along the light.
+      _paintLit(
+        canvas,
+        bounds,
+        outline,
+        stroke,
+        rim.shade,
+        rim.light + math.pi / 2,
+      );
+    } else if (rim.lit) {
+      _paintLit(canvas, bounds, outline, stroke, rim.shown, rim.light);
     } else {
       canvas.drawPath(outline, stroke..color = rim.color);
     }
     canvas.restore();
   }
 
-  /// The light comes down the diagonal from the upper left. How much of it
-  /// an edge throws back depends on the way the edge faces, which at a
-  /// corner is the way from the corner's centre: so across each corner the
-  /// strength runs evenly from full, through nothing where the edge lies
-  /// along the diagonal, to full again.
-  void _paintLit(Canvas canvas, Rect bounds, Path outline, Paint stroke) {
+  /// The light goes the way of [angle], in radians clockwise from the
+  /// right. How much of it an edge throws back depends on the way the edge
+  /// faces, which at a corner is the way from the corner's centre: so
+  /// across each corner the strength runs evenly from full where the edge
+  /// faces the light, through nothing where it lies along it, to full
+  /// again. The top and the bottom face up and down, the sides to the left
+  /// and the right.
+  void _paintLit(
+    Canvas canvas,
+    Rect bounds,
+    Path outline,
+    Paint stroke,
+    Color full,
+    double angle,
+  ) {
     final radius = math.min(
       _cornerRadius(shape, direction),
       bounds.shortestSide / 2,
     );
-    final full = rim.color;
+    final toward = Offset(math.cos(angle), math.sin(angle));
     final none = full.withValues(alpha: 0);
     final corners = [
       for (final bottom in [false, true])
@@ -291,12 +313,34 @@ class _RimPainter extends CustomPainter {
       canvas.clipRect(corner, clipOp: ui.ClipOp.difference);
     }
     canvas
+      ..save()
+      ..clipRect(
+        Rect.fromLTRB(
+          bounds.left + radius,
+          bounds.top,
+          bounds.right - radius,
+          bounds.bottom,
+        ),
+      )
       ..drawPath(
         outline,
-        stroke..color = full.withValues(alpha: full.a * _aslant),
+        stroke..color = full.withValues(alpha: full.a * toward.dy.abs()),
+      )
+      ..restore()
+      ..clipRect(
+        Rect.fromLTRB(
+          bounds.left,
+          bounds.top + radius,
+          bounds.right,
+          bounds.bottom - radius,
+        ),
+      )
+      ..drawPath(
+        outline,
+        stroke..color = full.withValues(alpha: full.a * toward.dx.abs()),
       )
       ..restore();
-    final reach = Offset(radius, radius) * _aslant;
+    final reach = toward * radius;
     stroke.color = const Color(0xFF000000);
     for (final (index, corner) in corners.indexed) {
       canvas

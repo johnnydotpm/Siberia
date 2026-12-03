@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -7,9 +8,13 @@ import 'package:flutter/material.dart';
 @immutable
 class GlassRim {
   /// A hairline of one [color] all the way round.
-  const GlassRim.even(this.color, {this.softness = 0.35})
-    : lit = false,
-      blendMode = BlendMode.srcOver;
+  const GlassRim.even(
+    this.color, {
+    this.softness = 0.35,
+    this.dark = _none,
+    this.turn = 0,
+  }) : lit = false,
+       blendMode = BlendMode.srcOver;
 
   /// The glint of a light at the upper left, the way iOS 26 puts it on its
   /// bars: [color] in full where the edge faces that light or faces away
@@ -19,10 +24,25 @@ class GlassRim {
     this.color, {
     this.blendMode = BlendMode.srcOver,
     this.softness = 0.35,
+    this.dark = _none,
+    this.turn = 0,
   }) : lit = true;
+
+  static const Color _none = Color(0x00000000);
 
   final Color color;
   final bool lit;
+
+  /// The dark line iOS 27 draws along the edge, strongest at the sides, at
+  /// its full strength. Drawn as far as [turn] says.
+  final Color dark;
+
+  /// How far the rim has turned from iOS 26's to iOS 27's, from 0 to 1. On
+  /// iOS 27 the glint is brighter and stands at the top and the bottom
+  /// rather than coming from the upper left, and the sides get [dark]
+  /// instead (as third-party screenshots of iOS 27 show it; the strengths
+  /// are this app's own guess, not measured).
+  final double turn;
 
   /// How the hairline goes over the glass. Light that the glass throws back
   /// is added to it, which leaves bright glass with a white edge and dark
@@ -33,12 +53,40 @@ class GlassRim {
   /// sigma of a blur in points.
   final double softness;
 
-  GlassRim faded(double show) {
-    final color = this.color.withValues(alpha: this.color.a * show);
-    return lit
-        ? GlassRim.lit(color, blendMode: blendMode, softness: softness)
-        : GlassRim.even(color, softness: softness);
-  }
+  /// The way the light goes, in radians clockwise from the right: down the
+  /// diagonal from the upper left on iOS 26, straight down on iOS 27.
+  double get light => math.pi / 4 * (1 + turn);
+
+  /// The glint as it is drawn.
+  Color get shown => lit
+      ? color.withValues(alpha: math.min(1, color.a * (1 + 0.4 * turn)))
+      : color;
+
+  /// The dark line as it is drawn.
+  Color get shade => dark.withValues(alpha: dark.a * turn);
+
+  GlassRim _copy({Color? color, Color? dark, double? turn}) => lit
+      ? GlassRim.lit(
+          color ?? this.color,
+          blendMode: blendMode,
+          softness: softness,
+          dark: dark ?? this.dark,
+          turn: turn ?? this.turn,
+        )
+      : GlassRim.even(
+          color ?? this.color,
+          softness: softness,
+          dark: dark ?? this.dark,
+          turn: turn ?? this.turn,
+        );
+
+  GlassRim faded(double show) => _copy(
+    color: color.withValues(alpha: color.a * show),
+    dark: dark.withValues(alpha: dark.a * show),
+  );
+
+  /// This rim [turn] of the way to iOS 27's.
+  GlassRim turned(double turn) => _copy(turn: turn.clamp(0.0, 1.0));
 
   @override
   bool operator ==(Object other) =>
@@ -46,10 +94,12 @@ class GlassRim {
       other.color == color &&
       other.lit == lit &&
       other.blendMode == blendMode &&
-      other.softness == softness;
+      other.softness == softness &&
+      other.dark == dark &&
+      other.turn == turn;
 
   @override
-  int get hashCode => Object.hash(color, lit, blendMode, softness);
+  int get hashCode => Object.hash(color, lit, blendMode, softness, dark, turn);
 }
 
 /// What one kind of glass does to the page behind it and how its edge looks.
@@ -206,8 +256,10 @@ class GlassLook {
   /// Tinted, the glass takes in a grey of its own, by the same measurements
   /// about 241 of 255 on the light material and 35 on the dark one, blurs
   /// the page further and casts a fainter shadow: iOS 27 lights its glass
-  /// from inside instead. Glass of one colour and clear glass stay as they
-  /// are. Glass on its way in keeps its way: see [faded].
+  /// from inside instead. Its rim turns to iOS 27's on the way to where
+  /// iOS 27 starts, halfway: see [GlassRim.turn]. Glass of one colour and
+  /// clear glass stay as they are. Glass on its way in keeps its way: see
+  /// [faded].
   GlassLook densified(double density) {
     final tint = density.clamp(0.0, 1.0) * _mostTint;
     final shown = visibility.clamp(0.0, 1.0);
@@ -233,7 +285,7 @@ class GlassLook {
                       (index % 4 == 3 ? tint * grey : 0) -
                       _identity[index]),
       ],
-      rim: rim,
+      rim: rim.turned(density * 2),
       bend: bend,
       fold: fold,
       disperse: disperse,
@@ -331,6 +383,43 @@ abstract final class GlassMaterial {
     softness: 0.12,
   );
 
+  // The same glints with iOS 27's dark line at the sides: faint on a
+  // button, stronger on a bar, strongest on a menu or a panel, which stand
+  // over the most. On the dark material it has to be darker to show at all.
+  static const _buttonGlint = GlassRim.lit(
+    Color(0x30D1F4FD),
+    blendMode: BlendMode.plus,
+    dark: Color(0x26000000),
+  );
+  static const _crispButtonGlint = GlassRim.lit(
+    Color(0x30D1F4FD),
+    blendMode: BlendMode.plus,
+    softness: 0.12,
+    dark: Color(0x0D000000),
+  );
+  static const _barGlint = GlassRim.lit(
+    Color(0x30D1F4FD),
+    blendMode: BlendMode.plus,
+    dark: Color(0x33000000),
+  );
+  static const _crispBarGlint = GlassRim.lit(
+    Color(0x30D1F4FD),
+    blendMode: BlendMode.plus,
+    softness: 0.12,
+    dark: Color(0x14000000),
+  );
+  static const _menuGlint = GlassRim.lit(
+    Color(0x30D1F4FD),
+    blendMode: BlendMode.plus,
+    dark: Color(0x4D000000),
+  );
+  static const _crispMenuGlint = GlassRim.lit(
+    Color(0x30D1F4FD),
+    blendMode: BlendMode.plus,
+    softness: 0.12,
+    dark: Color(0x1F000000),
+  );
+
   /// How far from its edge the glass of a bar bends what shows through it.
   static const double _bend = 14;
 
@@ -348,7 +437,7 @@ abstract final class GlassMaterial {
     saturation: 2.85,
     gain: 0.246,
     lift: 189.4,
-    rim: _crispGlint,
+    rim: _crispBarGlint,
     bend: _bend,
     disperse: _disperse,
     shadows: _shadows,
@@ -359,7 +448,7 @@ abstract final class GlassMaterial {
     saturation: 1.94,
     gain: 0.352,
     lift: 17.2,
-    rim: _glint,
+    rim: _barGlint,
     bend: _bend,
     disperse: _disperse,
   );
@@ -375,7 +464,7 @@ abstract final class GlassMaterial {
     saturation: 2.85,
     gain: 0.246,
     lift: 191.3,
-    rim: _crispGlint,
+    rim: _crispButtonGlint,
     shadows: _shadows,
   );
 
@@ -384,7 +473,7 @@ abstract final class GlassMaterial {
     saturation: 1.94,
     gain: 0.352,
     lift: 17.2,
-    rim: _glint,
+    rim: _buttonGlint,
   );
 
   /// The glass of the button for a screen's main action: [accent] itself.
@@ -419,7 +508,7 @@ abstract final class GlassMaterial {
       -0.0082, 0.2014, -0.0127, 202.6, //
       -0.0311, -0.0674, 0.2047, 224.3,
     ],
-    rim: GlassRim.even(Color(0xF2F5FFFF)),
+    rim: GlassRim.even(Color(0xF2F5FFFF), dark: Color(0x1F000000)),
     bend: 24,
     disperse: _disperse,
     shadows: _shadows,
@@ -432,7 +521,7 @@ abstract final class GlassMaterial {
       -0.0154, 0.1237, -0.0049, 20.4, //
       -0.0233, -0.0381, 0.1813, 22.8,
     ],
-    rim: GlassRim.even(Color(0x3AB3D9FF)),
+    rim: GlassRim.even(Color(0x3AB3D9FF), dark: Color(0x4D000000)),
     bend: 24,
     disperse: _disperse,
   );
@@ -449,7 +538,7 @@ abstract final class GlassMaterial {
     saturation: 2.85,
     gain: 0.246,
     lift: 189.4,
-    rim: _crispGlint,
+    rim: _crispMenuGlint,
     bend: 18,
     disperse: _disperse,
     shadows: _shadows,
@@ -460,7 +549,7 @@ abstract final class GlassMaterial {
     saturation: 1.94,
     gain: 0.352,
     lift: 17.2,
-    rim: _glint,
+    rim: _menuGlint,
     bend: 18,
     disperse: _disperse,
   );

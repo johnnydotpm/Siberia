@@ -358,6 +358,41 @@ void main() {
     }
   });
 
+  testWidgets('on iOS 27 the glint stands at the top and the bottom, and a '
+      'dark line runs along the sides', (tester) async {
+    final picture = await drawn(
+      tester,
+      GlassMaterial.button(Brightness.dark),
+      const Color(0xFF101416),
+      size: const Size.square(44),
+      shape: const StadiumBorder(),
+      density: GlassStyle.defaultDensity,
+    );
+    // The brightest and the darkest of the edge in a direction, counted in
+    // degrees anticlockwise from the right.
+    (double, double) edge(double degrees) {
+      final turn = degrees * math.pi / 180;
+      final outwards = Offset(math.cos(turn), -math.sin(turn));
+      var brightest = 0.0, darkest = 1.0;
+      for (var inset = 1 / 6; inset <= 2; inset += 1 / 6) {
+        final seen = picture.at(outwards * (22 - inset)).computeLuminance();
+        brightest = math.max(brightest, seen);
+        darkest = math.min(darkest, seen);
+      }
+      return (brightest, darkest);
+    }
+
+    final glass = picture.at(Offset.zero).computeLuminance();
+    for (final degrees in [90.0, 270.0]) {
+      expect(edge(degrees).$1, greaterThan(edge(degrees + 45).$1));
+      expect(edge(degrees).$1, greaterThan(edge(degrees - 45).$1));
+    }
+    for (final degrees in [0.0, 180.0]) {
+      expect(edge(degrees).$1, lessThanOrEqualTo(glass * 1.02));
+      expect(edge(degrees).$2, lessThan(glass * 0.95));
+    }
+  });
+
   testWidgets('glass that has not appeared yet leaves the page as it is', (
     tester,
   ) async {
