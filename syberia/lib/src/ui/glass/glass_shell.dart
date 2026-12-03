@@ -577,8 +577,14 @@ class _TopBar extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
-/// What iOS shows where content slides under a bar: it blurs and fades into
-/// the background, more strongly the closer it gets to the screen's edge.
+/// What iOS shows where content slides under a bar.
+///
+/// On iOS 26 the content blurs and fades into the background, more strongly
+/// the closer it gets to the screen's edge. iOS 27 lays one even, denser
+/// layer under the bar instead, with a hairline below it, and so does this
+/// edge unless the glass is set nearly clear. That takes a single reading
+/// of the page where the soft edge takes several (the iOS 27 look as
+/// third-party screenshots show it; not measured on a phone here).
 class _ScrollEdge extends StatefulWidget {
   const _ScrollEdge({required this.solidExtent, required this.strength});
 
@@ -614,6 +620,17 @@ class _ScrollEdgeState extends State<_ScrollEdge> {
 
   /// A blur below this, in points, is too slight to see on any screen.
   static const double _slightest = 0.5;
+
+  /// Glass at most this dense keeps the soft edge of iOS 26.
+  static const double _softUpTo = 0.25;
+
+  /// How much of the background colour covers the page under the flat
+  /// edge, at [GlassStyle.density] 0; at 1 it covers all but a twentieth.
+  static const double _flatVeil = 0.7;
+
+  /// UIKit's separator colour, light and dark.
+  static const Color _lightHairline = Color(0x4A3C3C43);
+  static const Color _darkHairline = Color(0x99545458);
 
   /// One shader for each level, where the shader can run.
   late final List<FragmentShader>? _shaders = GlassFade.available
@@ -661,9 +678,50 @@ class _ScrollEdgeState extends State<_ScrollEdge> {
 
   @override
   Widget build(BuildContext context) {
-    final background = Theme.of(context).scaffoldBackgroundColor;
+    final theme = Theme.of(context);
+    final background = theme.scaffoldBackgroundColor;
     final solidExtent = widget.solidExtent;
     const tail = _ScrollEdge.tail;
+    final density = GlassStyle.densityOf(context);
+    if (density > _softUpTo) {
+      final veil = _flatVeil + (0.95 - _flatVeil) * density.clamp(0.0, 1.0);
+      final hairline = theme.brightness == Brightness.dark
+          ? _darkHairline
+          : _lightHairline;
+      final line = 1 / MediaQuery.devicePixelRatioOf(context);
+      return IgnorePointer(
+        child: ValueListenableBuilder<double>(
+          valueListenable: widget.strength,
+          builder: (context, value, _) {
+            if (value <= 0) return const SizedBox.shrink();
+            return Stack(
+              children: [
+                _area(0, solidExtent, _blurOf(_blur * value)),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  height: solidExtent,
+                  child: ColoredBox(
+                    color: background.withValues(alpha: veil * value),
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: solidExtent - line,
+                  height: line,
+                  child: ColoredBox(
+                    key: const ValueKey('glass-scroll-edge-hairline'),
+                    color: hairline.withValues(alpha: hairline.a * value),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+    }
     return IgnorePointer(
       child: ValueListenableBuilder<double>(
         valueListenable: widget.strength,

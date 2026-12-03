@@ -21,7 +21,14 @@ const _tail = 36.0;
 /// A glass shell over a page that goes from black to white and back every
 /// 32 points, so a row of the page shows how blurred it is: a slight blur
 /// takes a little off the black and the white, a strong one leaves grey.
-Future<void> _shell(WidgetTester tester, ScrollController scroll) async {
+///
+/// The glass is as clear as iOS 26's, which has the soft edge, unless
+/// [density] says otherwise.
+Future<void> _shell(
+  WidgetTester tester,
+  ScrollController scroll, {
+  double density = 0,
+}) async {
   GlassPlatform.debugSetBackend(GlassBackend.rendered);
   addTearDown(() => GlassPlatform.debugSetBackend(GlassBackend.none));
   tester.view.physicalSize = const Size(_width * _ratio, 700 * _ratio);
@@ -30,7 +37,8 @@ Future<void> _shell(WidgetTester tester, ScrollController scroll) async {
   await tester.pumpWidget(
     RepaintBoundary(
       child: MaterialApp(
-        builder: (context, child) => GlassStyle(enabled: true, child: child!),
+        builder: (context, child) =>
+            GlassStyle(enabled: true, density: density, child: child!),
         home: GlassShell(
           pageIndex: 0,
           title: 'Page',
@@ -212,6 +220,32 @@ void main() {
       expect(slope(first), lessThan(steepest * 0.15));
       expect(slope(fading.last), lessThan(steepest * 0.15));
     }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('denser glass lays one even layer under the bar, with a '
+      'hairline below it, as iOS 27 does', (tester) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await _shell(tester, scroll, density: GlassStyle.defaultDensity);
+    expect(_edge, findsNothing);
+    expect(
+      find.byKey(const ValueKey('glass-scroll-edge-hairline')),
+      findsNothing,
+    );
+
+    scroll.jumpTo(400);
+    await tester.pumpAndSettle();
+    // One reading of the page, where the soft edge takes four or more.
+    expect(_edge, findsOneWidget);
+    final hairline = find.byKey(const ValueKey('glass-scroll-edge-hairline'));
+    expect(hairline, findsOneWidget);
+    final bar = GlassPlatform.metrics.value.navigationBarHeight;
+    expect(tester.getRect(hairline).bottom, moreOrLessEquals(bar));
+    expect(tester.getRect(hairline).height, moreOrLessEquals(1 / _ratio));
+    // Nothing lies over the page below the bar.
+    final contrast = await _contrastDownTheTail(tester);
+    expect(contrast.skip(2).reduce(math.min), greaterThan(200));
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
