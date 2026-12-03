@@ -9,6 +9,7 @@ import 'package:syberia/src/domain/models.dart';
 import 'package:syberia/src/school_notifications.dart';
 import 'package:syberia/src/state/app_controller.dart';
 import 'package:syberia/src/test_reminders.dart';
+import 'package:syberia/src/ui/glass/glass_platform.dart';
 
 int _semester() {
   final month = DateTime.now().month;
@@ -288,6 +289,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('You have the latest version'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('in the glass design the glass is made clearer or frostier, '
+      'or solid, and stays so', (tester) async {
+    SharedPreferences.setMockInitialValues({'app_design_v1': 'glass'});
+    GlassPlatform.debugSetBackend(GlassBackend.rendered);
+    addTearDown(() => GlassPlatform.debugSetBackend(GlassBackend.none));
+    final controller = await _pump(tester);
+    expect(controller.glassDensity.value, GlassStyle.defaultDensity);
+
+    final slider = find.byKey(const ValueKey('settings-glass-density-slider'));
+    await tester.ensureVisible(slider);
+    await tester.pumpAndSettle();
+    await tester.drag(slider, const Offset(600, 0));
+    await tester.pumpAndSettle();
+    expect(controller.glassDensity.value, 1);
+    expect(tester.widget<GlassStyle>(find.byType(GlassStyle)).density, 1);
+    final preferences = await SharedPreferences.getInstance();
+    expect(preferences.getDouble('glass_density_v1'), 1);
+
+    await tester.tap(find.byKey(const ValueKey('settings-glass-solid')));
+    await tester.pumpAndSettle();
+    expect(controller.glassSolid, isTrue);
+    expect(preferences.getBool('glass_solid_v1'), isTrue);
+    expect(tester.widget<GlassStyle>(find.byType(GlassStyle)).solid, isTrue);
+    // Nothing on the screen reads the page any more.
+    expect(find.byType(BackdropFilter), findsNothing);
   });
 
   testWidgets('reset puts settings back but keeps short names', (tester) async {

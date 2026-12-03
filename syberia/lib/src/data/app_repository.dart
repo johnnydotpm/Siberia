@@ -94,6 +94,8 @@ class AppRepository {
   static const _attendanceChartStyleKey = 'attendance_chart_style_v1';
   static const _designKey = 'app_design_v1';
   static const _wallpaperColorsKey = 'app_wallpaper_colors_v1';
+  static const _glassDensityKey = 'glass_density_v1';
+  static const _glassSolidKey = 'glass_solid_v1';
   static const _colorModeKey = 'app_color_mode_v1';
   static const _gradePlusKey = 'grade_plus_value_v1';
   static const _gradeMinusKey = 'grade_minus_value_v1';
@@ -1379,6 +1381,20 @@ class AppRepository {
   Future<void> saveUseWallpaperColors(bool enabled) async =>
       (await _preferences).setBool(_wallpaperColorsKey, enabled);
 
+  /// How tinted the drawn glass is, from 0 to 1: halfway unless the user
+  /// moved it.
+  Future<double> loadGlassDensity() async =>
+      ((await _preferences).getDouble(_glassDensityKey) ?? 0.5).clamp(0, 1);
+
+  Future<void> saveGlassDensity(double density) async =>
+      (await _preferences).setDouble(_glassDensityKey, density);
+
+  Future<bool> loadGlassSolid() async =>
+      (await _preferences).getBool(_glassSolidKey) ?? false;
+
+  Future<void> saveGlassSolid(bool solid) async =>
+      (await _preferences).setBool(_glassSolidKey, solid);
+
   Future<String?> fetchLatestReleaseVersion() async {
     if (_demo != null) return null;
     try {
@@ -1419,6 +1435,8 @@ class AppRepository {
       _todayTilesKey,
       _autoSyncKey,
       _wallpaperColorsKey,
+      _glassDensityKey,
+      _glassSolidKey,
     ]) {
       await preferences.remove(key);
     }

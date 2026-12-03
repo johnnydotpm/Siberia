@@ -683,8 +683,12 @@ class _ScrollEdgeState extends State<_ScrollEdge> {
     final solidExtent = widget.solidExtent;
     const tail = _ScrollEdge.tail;
     final density = GlassStyle.densityOf(context);
-    if (density > _softUpTo) {
-      final veil = _flatVeil + (0.95 - _flatVeil) * density.clamp(0.0, 1.0);
+    // Solid glass has a solid edge, which reads nothing of the page.
+    final solid = GlassStyle.solidOf(context);
+    if (density > _softUpTo || solid) {
+      final veil = solid
+          ? 1.0
+          : _flatVeil + (0.95 - _flatVeil) * density.clamp(0.0, 1.0);
       final hairline = theme.brightness == Brightness.dark
           ? _darkHairline
           : _lightHairline;
@@ -696,7 +700,7 @@ class _ScrollEdgeState extends State<_ScrollEdge> {
             if (value <= 0) return const SizedBox.shrink();
             return Stack(
               children: [
-                _area(0, solidExtent, _blurOf(_blur * value)),
+                if (!solid) _area(0, solidExtent, _blurOf(_blur * value)),
                 Positioned(
                   left: 0,
                   right: 0,

@@ -344,6 +344,36 @@ class GlassLook {
     );
   }
 
+  /// This glass made solid, for less transparency: the colour it shows
+  /// over a plain page of [page]'s colour, with no lens. Glass of one
+  /// colour keeps it.
+  GlassLook solidified(Color page) {
+    final shown = visibility.clamp(0.0, 1.0);
+    final veil = this.veil;
+    return GlassLook.veiled(
+      veil ?? over(page).withValues(alpha: shown),
+      rim: rim,
+      shadows: shadows,
+      visibility: visibility,
+    );
+  }
+
+  /// This glass for more contrast: white on the light material, black on
+  /// the dark one, with a clear line round it. Glass of one colour keeps
+  /// it and gets the line.
+  GlassLook contrasted(Brightness brightness) {
+    final shown = visibility.clamp(0.0, 1.0);
+    final dark = brightness == Brightness.dark;
+    final fill = dark ? const Color(0xFF000000) : const Color(0xFFFFFFFF);
+    final line = dark ? const Color(0x99FFFFFF) : const Color(0x8A000000);
+    return GlassLook.veiled(
+      veil ?? fill.withValues(alpha: shown),
+      rim: GlassRim.even(line, softness: 0).faded(shown),
+      shadows: shadows,
+      visibility: visibility,
+    );
+  }
+
   /// What this glass shows over a page all of [page]'s colour: the blur
   /// changes nothing there, so only [tone] does.
   Color over(Color page) {

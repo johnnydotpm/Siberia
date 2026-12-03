@@ -8,6 +8,7 @@ import 'package:flutter/cupertino.dart'
         CupertinoDatePicker,
         CupertinoDatePickerMode,
         CupertinoIcons,
+        CupertinoSlider,
         CupertinoTextThemeData,
         CupertinoTheme,
         CupertinoThemeData;

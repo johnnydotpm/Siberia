@@ -36,7 +36,11 @@ class GlassPlate extends StatelessWidget {
   Widget build(BuildContext context) {
     var look = this.look.densified(GlassStyle.densityOf(context));
     final over = this.over;
-    if (over != null && look.veil == null) {
+    if (MediaQuery.maybeHighContrastOf(context) ?? false) {
+      look = look.contrasted(Theme.of(context).brightness);
+    } else if (GlassStyle.solidOf(context)) {
+      look = look.solidified(over ?? Theme.of(context).scaffoldBackgroundColor);
+    } else if (over != null && look.veil == null) {
       look = GlassLook.veiled(
         look.over(over),
         rim: look.rim,

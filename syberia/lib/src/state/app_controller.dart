@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 
 import '../app_build_info.dart';
@@ -76,6 +77,8 @@ class AppController extends ChangeNotifier {
   AttendanceChartStyle _attendanceChartStyle = AttendanceChartStyle.ring;
   AppDesign _design = AppDesign.glass;
   bool _useWallpaperColors = true;
+  final _glassDensity = ValueNotifier<double>(0.5);
+  bool _glassSolid = false;
   WallpaperColors? _wallpaperColors;
   AppColorMode _colorMode = AppColorMode.system;
   GradeAverageSettings _gradeAverage = const GradeAverageSettings();
@@ -418,6 +421,14 @@ class AppController extends ChangeNotifier {
   /// Whether the Expressive design should take the wallpaper's colours.
   bool get useWallpaperColors => _useWallpaperColors;
 
+  /// How tinted the drawn glass is, from 0 to 1. It changes under the
+  /// user's finger, so only what draws the glass listens to it, not the
+  /// whole app.
+  ValueListenable<double> get glassDensity => _glassDensity;
+
+  /// Whether the drawn glass is solid, for less transparency.
+  bool get glassSolid => _glassSolid;
+
   /// The colours Android picked from the wallpaper; null where the phone
   /// has none, so there is nothing to choose.
   WallpaperColors? get wallpaperColors => _wallpaperColors;
@@ -559,6 +570,8 @@ class AppController extends ChangeNotifier {
     _attendanceChartStyle = await _repository.loadAttendanceChartStyle();
     _design = await _repository.loadDesign();
     _useWallpaperColors = await _repository.loadUseWallpaperColors();
+    _glassDensity.value = await _repository.loadGlassDensity();
+    _glassSolid = await _repository.loadGlassSolid();
     _colorMode = await _repository.loadColorMode();
     await _loadProfileSettings();
     _timetableView = await _repository.loadTimetableView();
@@ -867,6 +880,7 @@ class AppController extends ChangeNotifier {
   @override
   void dispose() {
     _homeWidgetDebounce?.cancel();
+    _glassDensity.dispose();
     super.dispose();
   }
 
@@ -1738,6 +1752,20 @@ class AppController extends ChangeNotifier {
     notifyListeners();
     _sendWidgetDefaultTheme();
     await _repository.saveDesign(design);
+  }
+
+  /// Sets how tinted the glass is. While the finger is still on the
+  /// slider, [keep] is false and nothing is written yet.
+  Future<void> setGlassDensity(double density, {bool keep = true}) async {
+    _glassDensity.value = density.clamp(0.0, 1.0);
+    if (keep) await _repository.saveGlassDensity(_glassDensity.value);
+  }
+
+  Future<void> setGlassSolid(bool solid) async {
+    if (_glassSolid == solid) return;
+    _glassSolid = solid;
+    notifyListeners();
+    await _repository.saveGlassSolid(solid);
   }
 
   Future<void> setUseWallpaperColors(bool enabled) async {

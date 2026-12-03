@@ -28,6 +28,7 @@ Future<void> _shell(
   WidgetTester tester,
   ScrollController scroll, {
   double density = 0,
+  bool solid = false,
 }) async {
   GlassPlatform.debugSetBackend(GlassBackend.rendered);
   addTearDown(() => GlassPlatform.debugSetBackend(GlassBackend.none));
@@ -37,8 +38,12 @@ Future<void> _shell(
   await tester.pumpWidget(
     RepaintBoundary(
       child: MaterialApp(
-        builder: (context, child) =>
-            GlassStyle(enabled: true, density: density, child: child!),
+        builder: (context, child) => GlassStyle(
+          enabled: true,
+          density: density,
+          solid: solid,
+          child: child!,
+        ),
         home: GlassShell(
           pageIndex: 0,
           title: 'Page',
@@ -246,6 +251,21 @@ void main() {
     // Nothing lies over the page below the bar.
     final contrast = await _contrastDownTheTail(tester);
     expect(contrast.skip(2).reduce(math.min), greaterThan(200));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('with less transparency the edge under the bar is solid and '
+      'reads nothing of the page', (tester) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await _shell(tester, scroll, solid: true);
+    scroll.jumpTo(400);
+    await tester.pumpAndSettle();
+    expect(_edge, findsNothing);
+    expect(
+      find.byKey(const ValueKey('glass-scroll-edge-hairline')),
+      findsOneWidget,
+    );
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

@@ -262,6 +262,7 @@ class GlassStyle extends InheritedWidget {
     required this.enabled,
     required super.child,
     this.density = defaultDensity,
+    this.solid = false,
     super.key,
   });
 
@@ -275,6 +276,10 @@ class GlassStyle extends InheritedWidget {
   /// iOS 27's most tinted. See [GlassLook.densified].
   final double density;
 
+  /// Whether the user asked for less transparency: the drawn glass is then
+  /// solid, reads nothing of the page and bends nothing.
+  final bool solid;
+
   static bool of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<GlassStyle>()?.enabled ??
       false;
@@ -287,7 +292,15 @@ class GlassStyle extends InheritedWidget {
   static double densityOf(BuildContext context) =>
       maybeStyleOf(context)?.density ?? defaultDensity;
 
+  /// Whether the drawn glass under [context] is solid: the user asked for
+  /// less transparency in the app, or for more contrast in the system.
+  static bool solidOf(BuildContext context) =>
+      (maybeStyleOf(context)?.solid ?? false) ||
+      (MediaQuery.maybeHighContrastOf(context) ?? false);
+
   @override
   bool updateShouldNotify(GlassStyle oldWidget) =>
-      oldWidget.enabled != enabled || oldWidget.density != density;
+      oldWidget.enabled != enabled ||
+      oldWidget.density != density ||
+      oldWidget.solid != solid;
 }

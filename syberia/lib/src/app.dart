@@ -133,8 +133,14 @@ class _SyberiaAppState extends State<SyberiaApp> with WidgetsBindingObserver {
             builder: (context, child) => ScreenTransitions(
               enabled: !(glass && GlassPlatform.backend == GlassBackend.uikit),
               revealing: _revealing,
-              child: GlassStyle(
-                enabled: glass,
+              child: ValueListenableBuilder(
+                valueListenable: widget.controller.glassDensity,
+                builder: (context, density, child) => GlassStyle(
+                  enabled: glass,
+                  density: density,
+                  solid: widget.controller.glassSolid,
+                  child: child!,
+                ),
                 child: ExpressiveStyle(enabled: expressive, child: child!),
               ),
             ),

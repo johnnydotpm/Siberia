@@ -93,6 +93,20 @@ class _Settings extends StatelessWidget {
               ],
             ),
             _DesignChoice(controller, keyPrefix: 'settings'),
+            // Only the glass Flutter draws follows these: UIKit's follows
+            // the system's own settings.
+            if (GlassStyle.of(context) &&
+                GlassPlatform.backend == GlassBackend.rendered) ...[
+              _GlassDensityTile(controller),
+              _SwitchTile(
+                key: const ValueKey('settings-glass-solid'),
+                secondary: const _SettingsIcon(Icons.layers_outlined),
+                title: Text(context.tr('glassSolid')),
+                subtitle: Text(context.tr('glassSolidDescription')),
+                value: controller.glassSolid,
+                onChanged: controller.setGlassSolid,
+              ),
+            ],
             // Only where the phone has wallpaper colours: Android 12 and newer.
             if (controller.design == AppDesign.expressive &&
                 controller.wallpaperColors != null)
@@ -989,6 +1003,49 @@ class _ExcuseWording extends StatelessWidget {
                 save(preferences.copyWith(excuseClosing: value)),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// How clear the drawn glass is: from clearer, as iOS 26's, to frostier.
+/// It follows the finger, and is written down once the finger lets go.
+class _GlassDensityTile extends StatelessWidget {
+  const _GlassDensityTile(this.controller);
+
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ends = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final solid = controller.glassSolid;
+    return ValueListenableBuilder(
+      valueListenable: controller.glassDensity,
+      builder: (context, density, _) => ListTile(
+        key: const ValueKey('settings-glass-density'),
+        leading: const _SettingsIcon(Icons.tune_rounded),
+        enabled: !solid,
+        title: Text(context.tr('glassTransparency')),
+        subtitle: Row(
+          children: [
+            Text(context.tr('glassClearer'), style: ends),
+            Expanded(
+              child: CupertinoSlider(
+                key: const ValueKey('settings-glass-density-slider'),
+                value: density,
+                activeColor: theme.colorScheme.primary,
+                onChanged: solid
+                    ? null
+                    : (value) => controller.setGlassDensity(value, keep: false),
+                onChangeEnd: solid ? null : controller.setGlassDensity,
+              ),
+            ),
+            Text(context.tr('glassFrostier'), style: ends),
+          ],
+        ),
       ),
     );
   }

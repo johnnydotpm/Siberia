@@ -15,7 +15,8 @@ abstract final class GlassSprings {
     bounce: 0.14,
   );
 
-  /// Swells and lets go under a touch.
+  /// Swells and lets go under a touch. Where the system asks for less
+  /// motion a press does not show at all: see [GlassSpring].
   static final press = SpringDescription.withDurationAndBounce(
     duration: const Duration(milliseconds: 300),
     bounce: 0.15,
@@ -34,6 +35,10 @@ typedef GlassSpringBuilder = Widget Function(
 ///
 /// When the target changes on the way, the value turns towards the new one
 /// without losing its speed, the way a dragged thing does when it is let go.
+///
+/// Where the system asks for less motion, the value is on its target at
+/// once, and one on [GlassSprings.press], which only swells the glass under
+/// a finger, stays at rest.
 class GlassSpring extends StatefulWidget {
   const GlassSpring({
     required this.target,
@@ -65,14 +70,32 @@ class _GlassSpringState extends State<GlassSpring>
 
   late final _controller = AnimationController.unbounded(
     vsync: this,
-    value: widget.target,
+    value: _target,
   );
+
+  /// Whether the system asks for less motion.
+  bool _still = false;
+
+  double get _target => _still && identical(widget.spring, GlassSprings.press)
+      ? 0
+      : widget.target;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (_still) {
+      _controller
+        ..stop()
+        ..value = _target;
+    }
+  }
 
   @override
   void didUpdateWidget(GlassSpring oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.jump != widget.jump) {
-      _controller.value = widget.target;
+    if (oldWidget.jump != widget.jump || _still) {
+      _controller.value = _target;
       return;
     }
     final moved = oldWidget.target != widget.target;
