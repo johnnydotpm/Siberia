@@ -67,6 +67,52 @@ const double _tileRadius = 22;
 const double _barRadius = 18;
 const double _tileGap = 12;
 
+/// How far past the middle of the grid, and into the next row, the carried
+/// tile must be to take another cell.
+const double _sideMargin = 16;
+const double _rowMargin = 0.2;
+
+/// What is lifted rises on this, and goes down on it again.
+final _liftSpring = SpringDescription.withDurationAndBounce(
+  duration: const Duration(milliseconds: 250),
+  bounce: 0.18,
+);
+
+/// The tiles and bars make way on this, keeping their speed when the way
+/// changes as they go.
+final _flowSpring = SpringDescription.withDurationAndBounce(
+  duration: const Duration(milliseconds: 380),
+  bounce: 0.12,
+);
+
+/// The size of what was let go comes to that of its place on this.
+final _landingSize = SpringDescription.withDurationAndBounce(
+  duration: const Duration(milliseconds: 350),
+);
+
+/// What was let go, flying from where it was let go to its place; both
+/// in the overlay it is drawn in.
+class _Landing {
+  _Landing({
+    required this.item,
+    required this.from,
+    required this.velocity,
+    required this.card,
+    required this.radius,
+    required this.tilt,
+  });
+
+  final Object item;
+  final Rect from;
+  final Offset velocity;
+  final Widget card;
+  final double radius;
+  final bool tilt;
+
+  /// Its place, once the page is laid out.
+  Rect? to;
+}
+
 /// The glass Today being arranged, as Control Center is: every tile and
 /// block with a «−» to take it away, the tiles with a corner to change
 /// their size, the large blocks folded into bars. A tile or a bar held for
@@ -111,6 +157,14 @@ class _TodayEditorState extends State<_TodayEditor> {
   DragTargetDetails<Object>? _heldMove;
   Timer? _heldTimer;
 
+  /// The cell the carried tile was last put on. The next is taken once the
+  /// finger is well into it, so nothing flickers on an edge.
+  TileSpot? _lastSpot;
+
+  /// What was let go, flying down to its place over the page.
+  _Landing? _landing;
+  final _landingPortal = OverlayPortalController(debugLabel: 'today-landing');
+
   @override
   void dispose() {
     _heldTimer?.cancel();
@@ -120,7 +174,7 @@ class _TodayEditorState extends State<_TodayEditor> {
   AppController get controller => widget.controller;
 
   /// Whether the «−» and the corners show: not while anything moves.
-  bool get _still => _carried == null && _stretch == null;
+  bool get _still => _carried == null && _stretch == null && _landing == null;
 
   GlobalKey _key(Object item) =>
       _keys[item] ??= GlobalKey(debugLabel: 'today-edit-$item');
@@ -202,12 +256,15 @@ class _TodayEditorState extends State<_TodayEditor> {
     _sinceSwap
       ..stop()
       ..reset();
+    if (_landing != null) _landingPortal.hide();
     setState(() {
+      _landing = null;
       _carried = item;
       _carriedSize = _sizeOf(item);
       _blocks = blocks;
       _places = places;
       final own = places?.where((place) => place.tile == item).firstOrNull;
+      _lastSpot = own?.spot;
       _reach = own == null
           ? 0
           : math.min(
@@ -218,7 +275,7 @@ class _TodayEditorState extends State<_TodayEditor> {
   }
 
   bool _swapNow() {
-    if (_sinceSwap.isRunning && _sinceSwap.elapsedMilliseconds < 200) {
+    if (_sinceSwap.isRunning && _sinceSwap.elapsedMilliseconds < 90) {
       return false;
     }
     _sinceSwap
@@ -264,7 +321,21 @@ class _TodayEditorState extends State<_TodayEditor> {
         _rowLimit(places, carried),
       );
       if (reach != _reach) setState(() => _reach = reach);
-      spot = (column: cell.column, row: cell.row.clamp(0, reach - span));
+      var column = cell.column;
+      var row = cell.row;
+      if (_lastSpot case final last?) {
+        if (column != last.column &&
+            (point.dx - cells.size.width / 2).abs() < _sideMargin) {
+          column = last.column;
+        }
+        if (row > last.row) {
+          row = math.max(last.row, (at - _rowMargin).floor());
+        } else if (row < last.row) {
+          row = math.min(last.row, (at + _rowMargin).floor());
+        }
+      }
+      spot = (column: column, row: row.clamp(0, reach - span));
+      _lastSpot = spot;
     }
     if (cells.oneColumn) {
       final moving = places.firstWhere((place) => place.tile == carried);
@@ -286,7 +357,7 @@ class _TodayEditorState extends State<_TodayEditor> {
     }
     if (!now && !_swapNow()) {
       _heldMove = details;
-      _heldTimer ??= Timer(const Duration(milliseconds: 200), () {
+      _heldTimer ??= Timer(const Duration(milliseconds: 90), () {
         _heldTimer = null;
         final held = _heldMove;
         _heldMove = null;
@@ -356,8 +427,87 @@ class _TodayEditorState extends State<_TodayEditor> {
       _blocks = null;
       _places = null;
       _reach = 0;
+      _lastSpot = null;
     });
   }
+
+  /// [item] let go where [details] put it: the order is kept, and a copy
+  /// of [card] flies from there down to its place, settling as it goes.
+  void _letGo(
+    Object item,
+    DraggableDetails details, {
+    required Widget card,
+    required double radius,
+    bool tilt = true,
+  }) {
+    final size = _carriedSize;
+    final overlay = mounted
+        ? Overlay.maybeOf(context)?.context.findRenderObject()
+        : null;
+    HapticFeedback.lightImpact();
+    _drop();
+    if (!mounted || size == null || overlay is! RenderBox) return;
+    if (MediaQuery.disableAnimationsOf(context)) return;
+    final landing = _Landing(
+      item: item,
+      from: overlay.globalToLocal(details.offset) & size,
+      velocity: details.velocity.pixelsPerSecond,
+      card: card,
+      radius: radius,
+      tilt: tilt,
+    );
+    setState(() => _landing = landing);
+    _landingPortal.show();
+    // Its place, once the page is laid out with it there.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _landing != landing) return;
+      final place = _rectOf(item);
+      if (place == null || !overlay.attached) return _settled();
+      setState(
+        () => landing.to = overlay.globalToLocal(place.topLeft) & place.size,
+      );
+    });
+  }
+
+  void _settled() {
+    if (!mounted || _landing == null) return;
+    _landingPortal.hide();
+    setState(() => _landing = null);
+  }
+
+  /// The copy of what was let go, over everything as it was carried.
+  Widget _landingCopy(BuildContext context) {
+    final landing = _landing;
+    if (landing == null) return const SizedBox.shrink();
+    final to = landing.to;
+    return IgnorePointer(
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          _SpringRect(
+            key: const ValueKey('today-landing'),
+            rect: to ?? landing.from,
+            // Its size comes to that of its place without going past: a
+            // card a hair too small for what it shows overflows.
+            sizeSpring: _landingSize,
+            velocity: landing.velocity,
+            onRest: to == null ? null : _settled,
+            child: _Lifted(
+              size: () => null,
+              radius: landing.radius,
+              tilt: landing.tilt,
+              lifted: false,
+              child: landing.card,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Hides [item] while its copy lands on it.
+  Widget _hiddenWhileLanding(Object item, Widget child) =>
+      Opacity(opacity: _landing?.item == item ? 0 : 1, child: child);
 
   // Stretching.
 
@@ -445,52 +595,56 @@ class _TodayEditorState extends State<_TodayEditor> {
         if (!didPop) _done();
       },
       child: GlassBlinkScope(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            GestureDetector(
-              // A tap on nothing in particular is done, as on the Home
-              // Screen.
-              behavior: HitTestBehavior.opaque,
-              onTap: _done,
-              child: _PageList(
-                padding: const EdgeInsets.fromLTRB(
-                  _Space.page,
-                  _Space.page,
-                  _Space.page,
-                  _Space.page + 74,
-                ),
-                children: [
-                  Text(
-                    context.tr('todayEditHint'),
-                    key: const ValueKey('today-edit-hint'),
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontSize: 15,
-                      color: theme.colorScheme.onSurfaceVariant,
+        child: OverlayPortal(
+          controller: _landingPortal,
+          overlayChildBuilder: _landingCopy,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              GestureDetector(
+                // A tap on nothing in particular is done, as on the Home
+                // Screen.
+                behavior: HitTestBehavior.opaque,
+                onTap: _done,
+                child: _PageList(
+                  padding: const EdgeInsets.fromLTRB(
+                    _Space.page,
+                    _Space.page,
+                    _Space.page,
+                    _Space.page + 74,
+                  ),
+                  children: [
+                    Text(
+                      context.tr('todayEditHint'),
+                      key: const ValueKey('today-edit-hint'),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontSize: 15,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 20),
-                  Column(
-                    key: _area,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: _spaced(entries, 14),
-                  ),
-                ],
-              ),
-            ),
-            Positioned(
-              left: _Space.page,
-              right: _Space.page,
-              bottom: insets.bottom + 12,
-              child: Center(
-                child: GlassCapsuleButton(
-                  key: const ValueKey('today-add'),
-                  label: context.tr('todayAdd'),
-                  onPressed: () => _showTodayGallery(context, controller),
+                    const SizedBox(height: 20),
+                    Column(
+                      key: _area,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: _spaced(entries, 14),
+                    ),
+                  ],
                 ),
               ),
-            ),
-          ],
+              Positioned(
+                left: _Space.page,
+                right: _Space.page,
+                bottom: insets.bottom + 12,
+                child: Center(
+                  child: GlassCapsuleButton(
+                    key: const ValueKey('today-add'),
+                    label: context.tr('todayAdd'),
+                    onPressed: () => _showTodayGallery(context, controller),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -500,18 +654,21 @@ class _TodayEditorState extends State<_TodayEditor> {
       Positioned(
         left: -8 - GlassCircleButton.hitPad,
         top: -8 - GlassCircleButton.hitPad,
-        child: GlassCircleButton(
-          key: ValueKey('today-remove-$id'),
-          icon: Icons.remove_rounded,
-          label: context.trArgs('todayRemoveItem', {'name': name}),
-          // Most of it lies on the card, and the rest on a page of nearly
-          // the same colour, so it need not read the page: dozens of them
-          // sit on the screen at once.
-          over: _glassCardColor(context),
-          onPressed: () {
-            HapticFeedback.lightImpact();
-            onPressed();
-          },
+        child: _Appear(
+          quick: true,
+          child: GlassCircleButton(
+            key: ValueKey('today-remove-$id'),
+            icon: Icons.remove_rounded,
+            label: context.trArgs('todayRemoveItem', {'name': name}),
+            // Most of it lies on the card, and the rest on a page of nearly
+            // the same colour, so it need not read the page: dozens of them
+            // sit on the screen at once.
+            over: _glassCardColor(context),
+            onPressed: () {
+              HapticFeedback.lightImpact();
+              onPressed();
+            },
+          ),
         ),
       );
 
@@ -543,24 +700,33 @@ class _TodayEditorState extends State<_TodayEditor> {
     return _Flip(
       key: _key(block),
       area: _area,
-      child: DragTarget<Object>(
-        onWillAcceptWithDetails: (details) => details.data is TodayBlock,
-        onMove: (details) => _moveBlock(block, details),
-        builder: (context, _, _) => LongPressDraggable<TodayBlock>(
-          data: block,
-          axis: Axis.vertical,
-          delay: const Duration(milliseconds: 200),
-          feedback: _Lifted(
-            size: () => _carriedSize,
-            radius: _barRadius,
-            tilt: false,
-            child: _FoldedBlock(block),
+      child: _hiddenWhileLanding(
+        block,
+        DragTarget<Object>(
+          onWillAcceptWithDetails: (details) => details.data is TodayBlock,
+          onMove: (details) => _moveBlock(block, details),
+          builder: (context, _, _) => LongPressDraggable<TodayBlock>(
+            data: block,
+            axis: Axis.vertical,
+            delay: const Duration(milliseconds: 200),
+            feedback: _Lifted(
+              size: () => _carriedSize,
+              radius: _barRadius,
+              tilt: false,
+              child: _FoldedBlock(block),
+            ),
+            childWhenDragging: _Left(radius: _barRadius, child: bar),
+            onDragStarted: () => _carry(block, blocks: [...order]),
+            onDragEnd: (details) => _letGo(
+              block,
+              details,
+              card: _FoldedBlock(block),
+              radius: _barRadius,
+              tilt: false,
+            ),
+            // Holding a bar is not done.
+            child: GestureDetector(onTap: () {}, child: adorned),
           ),
-          childWhenDragging: _Left(radius: _barRadius, child: bar),
-          onDragStarted: () => _carry(block, blocks: [...order]),
-          onDragEnd: (_) => _drop(),
-          // Holding a bar is not done.
-          child: GestureDetector(onTap: () {}, child: adorned),
         ),
       ),
     );
@@ -592,22 +758,17 @@ class _TodayEditorState extends State<_TodayEditor> {
       key: _cells,
       oneColumn: oneColumn,
       children: [
+        // A well in every cell, the tiles over them: one taken or left
+        // keeps its well as it is, and only those free say so.
         if (!oneColumn)
           for (var row = 0; row < rows; row++)
             for (var column = 0; column < 2; column++)
-              if (!taken.contains((column, row)))
-                _GridCell(
-                  key: ValueKey('free-$column-$row'),
-                  spot: (column: column, row: row),
-                  size: TileSize.small,
-                  child: _Appear(
-                    child: _FreeWell(
-                      key: ValueKey('today-free-$column-$row'),
-                      label: _still ? context.tr('todayFree') : null,
-                      onTap: () => _showTodayGallery(context, controller),
-                    ),
-                  ),
-                ),
+              _GridCell(
+                key: ValueKey('free-$column-$row'),
+                spot: (column: column, row: row),
+                size: TileSize.small,
+                child: _Appear(child: _well(context, column, row, taken)),
+              ),
         for (final place in places)
           _GridCell(
             key: ValueKey(place.tile),
@@ -663,6 +824,28 @@ class _TodayEditorState extends State<_TodayEditor> {
     );
   }
 
+  Widget _well(
+    BuildContext context,
+    int column,
+    int row,
+    Set<(int, int)> taken,
+  ) {
+    final free = !taken.contains((column, row));
+    return IgnorePointer(
+      ignoring: !free,
+      child: ExcludeSemantics(
+        excluding: !free,
+        child: _FreeWell(
+          key: ValueKey(
+            free ? 'today-free-$column-$row' : 'today-well-$column-$row',
+          ),
+          label: free && _still ? context.tr('todayFree') : null,
+          onTap: free ? () => _showTodayGallery(context, controller) : null,
+        ),
+      ),
+    );
+  }
+
   Widget _tileCell(
     BuildContext context,
     _TileFacts facts,
@@ -703,7 +886,10 @@ class _TodayEditorState extends State<_TodayEditor> {
               Positioned(
                 right: -GlassCornerHandle.overhang,
                 bottom: -GlassCornerHandle.overhang,
-                child: _handle(tile, item.size, name),
+                child: _Appear(
+                  quick: true,
+                  child: _handle(tile, item.size, name),
+                ),
               ),
           ],
         ],
@@ -722,13 +908,34 @@ class _TodayEditorState extends State<_TodayEditor> {
             onTap: () {},
           ),
         ),
-        childWhenDragging: _Left(radius: _tileRadius, child: card),
+        // The wells under it show where it will stand; with large text
+        // there are none, and it has a well of its own.
+        childWhenDragging: _Left(
+          radius: _tileRadius,
+          filled: oneColumn,
+          child: card,
+        ),
         onDragStarted: () => _carry(tile, places: _placesNow(oneColumn)),
-        onDragEnd: (_) => _drop(),
+        onDragEnd: (details) => _letGo(
+          tile,
+          details,
+          card: _todayTile(
+            context,
+            facts,
+            item,
+            key: const ValueKey('today-landed'),
+            onTap: () {},
+          ),
+          radius: _tileRadius,
+        ),
         child: adorned,
       );
     }
-    return _Flip(key: _key(tile), area: _area, child: body);
+    return _Flip(
+      key: _key(tile),
+      area: _area,
+      child: _hiddenWhileLanding(tile, body),
+    );
   }
 
   /// The corner a tile is stretched by. It keeps its place in the tree
@@ -936,10 +1143,24 @@ class _EagerPan extends PanGestureRecognizer {
 /// Puts its child at [rect] in a [Stack], and moves it there on a spring
 /// when [rect] changes, keeping its speed when it changes on the way.
 class _SpringRect extends StatefulWidget {
-  const _SpringRect({required this.rect, required this.child, this.onRest});
+  const _SpringRect({
+    required this.rect,
+    required this.child,
+    this.onRest,
+    this.velocity = Offset.zero,
+    this.sizeSpring,
+    super.key,
+  });
+
+  /// What the width and the height spring on, where not on the same
+  /// spring as the place.
+  final SpringDescription? sizeSpring;
 
   final Rect rect;
   final Widget child;
+
+  /// How fast it moves when it first goes, as a finger let it go.
+  final Offset velocity;
 
   /// Called once it stands at [rect] and does not move.
   final VoidCallback? onRest;
@@ -959,9 +1180,15 @@ class _SpringRectState extends State<_SpringRect>
     rect.height,
   ];
 
+  /// No faster than this does a let-go copy go on, or it would fly off.
+  static const _fastest = 1600.0;
+
   late List<double> _targets;
   late final List<AnimationController> _values;
   late final Listenable _moved;
+
+  /// The speed it starts at, until it first moves.
+  late List<double> _kick;
 
   bool get _moving => _values.any((value) => value.isAnimating);
 
@@ -974,6 +1201,10 @@ class _SpringRectState extends State<_SpringRect>
         AnimationController.unbounded(vsync: this, value: side),
     ];
     _moved = Listenable.merge(_values);
+    final velocity = widget.velocity.distance > _fastest
+        ? widget.velocity / widget.velocity.distance * _fastest
+        : widget.velocity;
+    _kick = [velocity.dx, velocity.dy, 0, 0];
   }
 
   @override
@@ -989,13 +1220,17 @@ class _SpringRectState extends State<_SpringRect>
         value.value = target;
         continue;
       }
+      final speed = value.isAnimating ? value.velocity : _kick[i];
+      _kick[i] = 0;
       value
           .animateWith(
             SpringSimulation(
-              GlassSprings.settle,
+              i >= 2
+                  ? widget.sizeSpring ?? GlassSprings.settle
+                  : GlassSprings.settle,
               value.value,
               target,
-              value.velocity,
+              speed,
               tolerance: _arrived,
             ),
           )
@@ -1058,9 +1293,12 @@ const _maxRows = 5;
 
 /// [child] fading and growing in when it first shows.
 class _Appear extends StatefulWidget {
-  const _Appear({required this.child});
+  const _Appear({required this.child, this.quick = false});
 
   final Widget child;
+
+  /// Shorter, for the «−» and corners coming back once all is still.
+  final bool quick;
 
   @override
   State<_Appear> createState() => _AppearState();
@@ -1069,13 +1307,18 @@ class _Appear extends StatefulWidget {
 class _AppearState extends State<_Appear> with SingleTickerProviderStateMixin {
   late final _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 360),
+    duration: Duration(milliseconds: widget.quick ? 180 : 360),
   );
   late final _curve = CurvedAnimation(
     parent: _controller,
-    curve: const Interval(0.2, 1, curve: Curves.easeOutCubic),
+    curve: widget.quick
+        ? Curves.easeOutCubic
+        : const Interval(0.2, 1, curve: Curves.easeOutCubic),
   );
-  late final _scale = Tween(begin: 0.9, end: 1.0).animate(_curve);
+  late final _scale = Tween(
+    begin: widget.quick ? 0.85 : 0.9,
+    end: 1.0,
+  ).animate(_curve);
 
   @override
   void didChangeDependencies() {
@@ -1112,102 +1355,290 @@ class _Flip extends StatefulWidget {
   State<_Flip> createState() => _FlipState();
 }
 
-class _FlipState extends State<_Flip> with SingleTickerProviderStateMixin {
-  late final _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 280),
-  );
-  late final _curve = CurvedAnimation(
-    parent: _controller,
-    curve: Curves.easeOutCubic,
-  );
-  Offset? _last;
-  Offset _from = Offset.zero;
+class _FlipState extends State<_Flip> with TickerProviderStateMixin {
+  static const _rest = Tolerance(distance: 0.1, velocity: 1);
 
-  Offset get _shift => _from * (1 - _curve.value);
+  /// How far it still stands off its place, across and down.
+  late final _dx = AnimationController.unbounded(vsync: this);
+  late final _dy = AnimationController.unbounded(vsync: this);
 
   @override
   void dispose() {
-    _curve.dispose();
-    _controller.dispose();
+    _dx.dispose();
+    _dy.dispose();
     super.dispose();
   }
 
-  void _measure(Duration _) {
+  void _moved(Offset by) {
     if (!mounted) return;
-    final box = context.findRenderObject();
-    final area = widget.area.currentContext?.findRenderObject();
-    if (box is! RenderBox || area is! RenderBox) return;
-    if (!box.attached || !box.hasSize) return;
-    final now = box.localToGlobal(Offset.zero, ancestor: area);
-    final last = _last;
-    _last = now;
-    if (last == null || (last - now).distance < 0.5) return;
-    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return;
-    _from = _shift + last - now;
-    _controller.forward(from: 0);
+    _away(_dx, by.dx);
+    _away(_dy, by.dy);
+  }
+
+  /// [axis] [by] further off its place, springing back with the speed it
+  /// had: a tile whose way changes as it moves turns without a jolt.
+  void _away(AnimationController axis, double by) {
+    if (by.abs() < 0.01) return;
+    axis.animateWith(
+      SpringSimulation(
+        _flowSpring,
+        axis.value + by,
+        0,
+        axis.velocity,
+        tolerance: _rest,
+      ),
+    );
   }
 
   @override
-  Widget build(BuildContext context) {
-    WidgetsBinding.instance.addPostFrameCallback(_measure);
-    return AnimatedBuilder(
-      animation: _curve,
-      builder: (context, child) =>
-          Transform.translate(offset: _shift, child: child),
-      child: widget.child,
-    );
-  }
+  Widget build(BuildContext context) => _FlipBox(
+    area: widget.area,
+    dx: _dx,
+    dy: _dy,
+    calm: MediaQuery.maybeDisableAnimationsOf(context) ?? false,
+    onMoved: _moved,
+    child: widget.child,
+  );
 }
 
-/// What is carried, lifted under the finger.
-class _Lifted extends StatelessWidget {
+/// Paints its child off its place by [dx] and [dy]. Its place in [area]
+/// is looked at as it is painted: moved by a new order, it is painted
+/// where it stood in that same frame, and [onMoved] starts the way back
+/// once the frame is done. Measured after the frame, it would show on its
+/// new place for a frame first.
+class _FlipBox extends SingleChildRenderObjectWidget {
+  const _FlipBox({
+    required this.area,
+    required this.dx,
+    required this.dy,
+    required this.calm,
+    required this.onMoved,
+    super.child,
+  });
+
+  final GlobalKey area;
+  final Animation<double> dx;
+  final Animation<double> dy;
+  final bool calm;
+  final ValueChanged<Offset> onMoved;
+
+  @override
+  _RenderFlip createRenderObject(BuildContext context) =>
+      _RenderFlip(area: area, dx: dx, dy: dy, calm: calm, onMoved: onMoved);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderFlip renderObject) =>
+      renderObject
+        ..area = area
+        ..calm = calm
+        ..onMoved = onMoved;
+}
+
+class _RenderFlip extends RenderProxyBox {
+  _RenderFlip({
+    required this.area,
+    required this.dx,
+    required this.dy,
+    required this.calm,
+    required this.onMoved,
+  });
+
+  GlobalKey area;
+  bool calm;
+  ValueChanged<Offset> onMoved;
+  final Animation<double> dx;
+  final Animation<double> dy;
+
+  /// Where it was laid out in [area] when last painted.
+  Offset? _last;
+
+  /// A move seen in this frame, not yet given to [onMoved].
+  Offset _pending = Offset.zero;
+
+  Offset get _shift => Offset(dx.value, dy.value) + _pending;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    dx.addListener(markNeedsPaint);
+    dy.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    dx.removeListener(markNeedsPaint);
+    dy.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  /// Where it is laid out in [area]: the moves of the tiles around it
+  /// count, not how far any of them is still off its place.
+  Offset? _place() {
+    final to = area.currentContext?.findRenderObject();
+    if (to == null) return null;
+    var at = Offset.zero;
+    RenderObject node = this;
+    while (node != to) {
+      if (node.parentData case final BoxParentData data) at += data.offset;
+      final parent = node.parent;
+      if (parent == null) return null;
+      node = parent;
+    }
+    return at;
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final now = _place();
+    final last = _last;
+    if (now != null) {
+      _last = now;
+      if (last != null && !calm && (last - now).distance >= 0.5) {
+        final by = last - now;
+        _pending += by;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _pending -= by;
+          if (attached) onMoved(by);
+        });
+      }
+    }
+    final child = this.child;
+    if (child != null) context.paintChild(child, offset + _shift);
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    final shift = _shift;
+    transform.translateByDouble(shift.dx, shift.dy, 0, 1);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      result.addWithPaintOffset(
+        offset: _shift,
+        position: position,
+        hitTest: (result, position) =>
+            super.hitTestChildren(result, position: position),
+      );
+}
+
+/// What is carried, lifted under the finger: it rises as it is picked up
+/// and, [lifted] no longer, settles down again.
+class _Lifted extends StatefulWidget {
   const _Lifted({
     required this.size,
     required this.radius,
     required this.child,
     this.tilt = true,
+    this.lifted = true,
   });
 
-  /// The size of what was picked up, known once it is.
+  /// The size of what was picked up, known once it is; null where the
+  /// parent sizes it.
   final Size? Function() size;
   final double radius;
   final bool tilt;
+  final bool lifted;
   final Widget child;
+
+  @override
+  State<_Lifted> createState() => _LiftedState();
+}
+
+class _LiftedState extends State<_Lifted> with SingleTickerProviderStateMixin {
+  static const _rest = Tolerance(distance: 0.001, velocity: 0.01);
+
+  /// 0 down, 1 up; a little past on the way.
+  late final _up = AnimationController.unbounded(
+    vsync: this,
+    value: widget.lifted ? 0 : 1,
+  );
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    _go();
+  }
+
+  @override
+  void didUpdateWidget(_Lifted oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.lifted != widget.lifted) _go();
+  }
+
+  void _go() {
+    final target = widget.lifted ? 1.0 : 0.0;
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      _up.value = target;
+      return;
+    }
+    _up.animateWith(
+      SpringSimulation(
+        _liftSpring,
+        _up.value,
+        target,
+        _up.velocity,
+        tolerance: _rest,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _up.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final radius = widget.radius;
+    final body = Stack(
+      clipBehavior: Clip.none,
+      fit: StackFit.passthrough,
+      children: [
+        widget.child,
+        GlassBlinkRim(radius: radius),
+      ],
+    );
     return Material(
       type: MaterialType.transparency,
-      child: Transform.rotate(
-        angle: tilt ? 3 * math.pi / 180 : 0,
-        child: Transform.scale(
-          scale: 1.06,
-          child: SizedBox.fromSize(
-            size: size(),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(radius),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: dark ? 0.6 : 0.22),
-                    blurRadius: 44,
-                    offset: const Offset(0, 22),
+      child: AnimatedBuilder(
+        animation: _up,
+        child: body,
+        builder: (context, body) {
+          final up = _up.value;
+          final shade = up.clamp(0.0, 1.0);
+          return Transform.rotate(
+            angle: widget.tilt ? up * 3 * math.pi / 180 : 0,
+            child: Transform.scale(
+              key: const ValueKey('today-lift'),
+              scale: 1 + 0.06 * up,
+              child: SizedBox.fromSize(
+                size: widget.size(),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(radius),
+                    boxShadow: [
+                      if (shade > 0)
+                        BoxShadow(
+                          color: Colors.black.withValues(
+                            alpha: (dark ? 0.6 : 0.22) * shade,
+                          ),
+                          blurRadius: 44 * shade,
+                          offset: Offset(0, 22 * shade),
+                        ),
+                    ],
                   ),
-                ],
-              ),
-              child: Stack(
-                clipBehavior: Clip.none,
-                fit: StackFit.passthrough,
-                children: [
-                  child,
-                  GlassBlinkRim(radius: radius),
-                ],
+                  child: body,
+                ),
               ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
@@ -1215,23 +1646,27 @@ class _Lifted extends StatelessWidget {
 
 /// The faint place a carried thing was taken from, its size kept.
 class _Left extends StatelessWidget {
-  const _Left({required this.child, required this.radius});
+  const _Left({required this.child, required this.radius, this.filled = true});
   final Widget child;
   final double radius;
+
+  /// Whether it has a well of its own, where none is under it.
+  final bool filled;
 
   @override
   Widget build(BuildContext context) => Stack(
     fit: StackFit.passthrough,
     children: [
       Opacity(opacity: 0, child: IgnorePointer(child: child)),
-      Positioned.fill(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: _wellColor(context),
-            borderRadius: BorderRadius.circular(radius),
+      if (filled)
+        Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: _wellColor(context),
+              borderRadius: BorderRadius.circular(radius),
+            ),
           ),
         ),
-      ),
     ],
   );
 }

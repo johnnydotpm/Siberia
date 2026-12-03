@@ -842,4 +842,213 @@ void main() {
     expect(tester.takeException(), isNull);
     await _done(tester, controller);
   });
+
+  group('carried smoothly', () {
+    double lift(WidgetTester tester) => tester
+        .widget<Transform>(_key('today-lift').first)
+        .transform
+        .getMaxScaleOnAxis();
+
+    double shown(WidgetTester tester, String key) => tester
+        .widget<Opacity>(
+          find.ancestor(of: _key(key), matching: find.byType(Opacity)).first,
+        )
+        .opacity;
+
+    Future<void> frames(WidgetTester tester, int count) async {
+      for (var i = 0; i < count; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    }
+
+    testWidgets('a tile rises as it is picked up, not at once', (tester) async {
+      final controller = await _pump(tester, animate: true);
+      await _edit(tester, settle: false);
+      final gesture = await tester.startGesture(
+        tester.getCenter(_key('today-edit-tile-grades')),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await gesture.moveBy(const Offset(0, 8));
+      await tester.pump(const Duration(milliseconds: 50));
+      final rising = lift(tester);
+      expect(rising, greaterThan(1.0));
+      expect(rising, lessThan(1.055));
+      await frames(tester, 40);
+      expect(lift(tester), closeTo(1.06, 0.002));
+      await gesture.up();
+      await frames(tester, 60);
+      expect(tester.takeException(), isNull);
+      await _done(tester, controller);
+    });
+
+    testWidgets('a tile let go flies to its place and settles there; the '
+        '«−» comes back after', (tester) async {
+      final controller = await _pump(tester, animate: true);
+      await _edit(tester, settle: false);
+      await frames(tester, 30);
+      final gesture = await tester.startGesture(
+        tester.getCenter(_key('today-edit-tile-grades')),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await gesture.moveBy(const Offset(0, 8));
+      await tester.pump();
+      // Let go off the middle of the place it takes.
+      await gesture.moveTo(
+        tester.getCenter(_key('today-edit-tile-lucky')) + const Offset(30, 20),
+      );
+      await frames(tester, 30);
+      expect(_key('today-landing'), findsNothing);
+      await gesture.up();
+      await tester.pump();
+      expect(_key('today-landing'), findsOneWidget);
+      expect(_key('today-lifted'), findsNothing);
+      expect(shown(tester, 'today-edit-tile-grades'), 0);
+      expect(find.byType(GlassCircleButton), findsNothing);
+
+      final path = <Rect>[];
+      for (var i = 0; i < 40 && tester.any(_key('today-landing')); i++) {
+        path.add(tester.getRect(_key('today-landing')));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(_key('today-landing'), findsNothing);
+      expect(shown(tester, 'today-edit-tile-grades'), 1);
+      final place = tester.getRect(_key('today-edit-tile-grades'));
+      expect((path.first.topLeft - place.topLeft).distance, greaterThan(20));
+      expect((path.last.topLeft - place.topLeft).distance, lessThan(2));
+      for (var i = 1; i < path.length; i++) {
+        expect(
+          (path[i].topLeft - path[i - 1].topLeft).distance,
+          lessThan(20),
+          reason: 'frame $i',
+        );
+      }
+      expect(_order(controller).last, TodayTile.grades);
+      await frames(tester, 20);
+      expect(find.byType(GlassCircleButton), findsWidgets);
+      expect(tester.takeException(), isNull);
+      await _done(tester, controller);
+    });
+
+    testWidgets('a tile making way turns back without a jolt', (tester) async {
+      final controller = await _pump(tester, animate: true);
+      await _edit(tester, settle: false);
+      await frames(tester, 30);
+      final from = tester.getCenter(_key('today-edit-tile-grades'));
+      final across =
+          tester.getCenter(_key('today-edit-tile-attendance')).dx - from.dx;
+      final left = tester.getRect(_key('today-edit-tile-attendance')).left;
+      final gesture = await tester.startGesture(from);
+      await tester.pump(const Duration(milliseconds: 400));
+      await gesture.moveBy(const Offset(0, 4));
+      await tester.pump();
+      final xs = <double>[];
+      Future<void> watch(int count) async {
+        for (var i = 0; i < count; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          xs.add(tester.getRect(_key('today-edit-tile-attendance')).left);
+        }
+      }
+
+      await gesture.moveTo(from + Offset(across, 4));
+      await watch(7);
+      // Back while it is still on its way.
+      await gesture.moveTo(from + const Offset(0, 4));
+      await watch(30);
+      final steps = [for (var i = 1; i < xs.length; i++) xs[i] - xs[i - 1]];
+      // It stays where it was the frame its place changes, not showing
+      // there first.
+      expect(xs.first, left);
+      expect(
+        steps.firstWhere((step) => step != 0),
+        lessThan(0),
+        reason: 'it went left first',
+      );
+      expect(steps.last.abs(), lessThan(1));
+      for (var i = 1; i < steps.length; i++) {
+        expect(
+          (steps[i] - steps[i - 1]).abs(),
+          lessThan(10),
+          reason: 'frame $i of $steps',
+        );
+      }
+      await gesture.up();
+      await frames(tester, 60);
+      expect(_order(controller).first, TodayTile.grades);
+      expect(tester.takeException(), isNull);
+      await _done(tester, controller);
+    });
+
+    testWidgets('a cell left keeps its well as it was, and one taken keeps '
+        'its well under the tile', (tester) async {
+      final controller = await _pump(tester, animate: true);
+      await _edit(tester, settle: false);
+      await frames(tester, 30);
+      expect(_key('today-free-0-1'), findsNothing);
+      expect(_key('today-well-0-1'), findsOneWidget);
+      final gesture = await tester.startGesture(
+        tester.getCenter(_key('today-edit-tile-messages')),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await gesture.moveBy(const Offset(0, 4));
+      await tester.pump();
+      await gesture.moveTo(tester.getCenter(_key('today-free-0-2')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(_key('today-free-0-1'), findsOneWidget);
+      final fade = tester.widget<FadeTransition>(
+        find
+            .ancestor(
+              of: _key('today-free-0-1'),
+              matching: find.byType(FadeTransition),
+            )
+            .first,
+      );
+      expect(fade.opacity.value, 1);
+      expect(_key('today-well-0-2'), findsOneWidget);
+      await gesture.up();
+      await frames(tester, 60);
+      expect(controller.todayTiles.spots[TodayTile.messages], (
+        column: 0,
+        row: 2,
+      ));
+      expect(tester.takeException(), isNull);
+      await _done(tester, controller);
+    });
+
+    testWidgets('a tile takes the next cell only once well into it; with '
+        'less motion it lands at once', (tester) async {
+      final controller = await _pump(tester);
+      await _edit(tester);
+      final middle =
+          (tester.getRect(_key('today-edit-tile-grades')).right +
+              tester.getRect(_key('today-edit-tile-attendance')).left) /
+          2;
+      Future<void> carry(double past) async {
+        final from = tester.getCenter(_key('today-edit-tile-grades'));
+        final gesture = await tester.startGesture(from);
+        await tester.pump(const Duration(milliseconds: 400));
+        await gesture.moveBy(const Offset(0, 4));
+        await tester.pump();
+        await gesture.moveTo(Offset(middle + past, from.dy + 4));
+        await tester.pump();
+        await gesture.up();
+        await tester.pump();
+        expect(_key('today-landing'), findsNothing);
+        await tester.pumpAndSettle();
+      }
+
+      await carry(10);
+      expect(controller.todayTiles.spots[TodayTile.grades], (
+        column: 0,
+        row: 0,
+      ));
+      await carry(24);
+      expect(controller.todayTiles.spots[TodayTile.grades], (
+        column: 1,
+        row: 0,
+      ));
+      expect(tester.takeException(), isNull);
+      await _done(tester, controller);
+    });
+  });
 }

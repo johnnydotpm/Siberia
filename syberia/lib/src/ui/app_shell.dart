@@ -25,6 +25,7 @@ import 'package:flutter/rendering.dart'
         ContainerBoxParentData,
         ContainerRenderObjectMixin,
         OpacityLayer,
+        PipelineOwner,
         RenderAbstractViewport,
         RenderObjectVisitor,
         RenderBoxContainerDefaultsMixin,
