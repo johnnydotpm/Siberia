@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 /// The hairline at the very edge of a piece of glass.
@@ -191,6 +192,61 @@ class GlassLook {
     );
   }
 
+  /// The most iOS 27's tint takes of what the page would show through its
+  /// clearest glass, at the far end of the setting. A third party measured
+  /// iOS 27.0 on an iPhone 13 (shayann07/liquidglass, not verified): from
+  /// its clearest to its most tinted, glass covers the page from 0.42 to
+  /// 0.73, so lets through 0.27 / 0.58 of what it did.
+  static const double _mostTint = 1 - 0.27 / 0.58;
+
+  /// This look on iOS 27, [density] of the way from its clearest glass,
+  /// which is iOS 26's and this look as it is, to its most tinted. Halfway
+  /// is where iOS 27 starts.
+  ///
+  /// Tinted, the glass takes in a grey of its own, by the same measurements
+  /// about 241 of 255 on the light material and 35 on the dark one, blurs
+  /// the page further and casts a fainter shadow: iOS 27 lights its glass
+  /// from inside instead. Glass of one colour and clear glass stay as they
+  /// are. Glass on its way in keeps its way: see [faded].
+  GlassLook densified(double density) {
+    final tint = density.clamp(0.0, 1.0) * _mostTint;
+    final shown = visibility.clamp(0.0, 1.0);
+    if (tint <= 0 || shown <= 0 || veil != null) return this;
+    if (listEquals(tone, _identity)) return this;
+    // The tone the glass has once in, before [faded] eased it.
+    final full = [
+      for (var index = 0; index < 12; index++)
+        _identity[index] + (tone[index] - _identity[index]) / shown,
+    ];
+    // Light glass lifts the page towards white, dark glass holds it near
+    // black.
+    final light = (full[3] + full[7] + full[11]) / 3 > 100;
+    final grey = light ? 241.0 : 35.0;
+    final shade = (1 - tint * 1.5).clamp(0.0, 1.0);
+    return GlassLook(
+      blur: blur * (1 + tint * 2.5),
+      tone: [
+        for (var index = 0; index < 12; index++)
+          _identity[index] +
+              shown *
+                  (full[index] * (1 - tint) +
+                      (index % 4 == 3 ? tint * grey : 0) -
+                      _identity[index]),
+      ],
+      rim: rim,
+      bend: bend,
+      fold: fold,
+      disperse: disperse,
+      shadows: [
+        for (final shadow in shadows)
+          shadow.copyWith(
+            color: shadow.color.withValues(alpha: shadow.color.a * shade),
+          ),
+      ],
+      visibility: visibility,
+    );
+  }
+
   /// The filter that turns the page behind the glass into what shows
   /// through it.
   ui.ImageFilter get filter {
@@ -249,8 +305,9 @@ abstract final class GlassMaterial {
   static const double _bend = 14;
 
   /// How much the rim of a bar, a panel or a menu parts the colours of what
-  /// it bends: the faint rainbow at the edge of iOS 26's thick glass.
-  static const double _disperse = 0.18;
+  /// it bends. iOS 26 showed a faint rainbow there; on iOS 27 a third party
+  /// measured under half a pixel of it.
+  static const double _disperse = 0.03;
 
   /// The glass of the tab bar.
   static GlassLook chrome(Brightness brightness) =>

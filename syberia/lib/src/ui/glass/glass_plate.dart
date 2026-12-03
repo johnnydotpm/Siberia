@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'glass_lens.dart';
 import 'glass_material.dart';
+import 'glass_platform.dart';
 
 /// A piece of glass in the given [shape], with [child] on it.
 ///
@@ -27,6 +28,7 @@ class GlassPlate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final look = this.look.densified(GlassStyle.densityOf(context));
     final direction = Directionality.maybeOf(context);
     final ratio = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
     // Shadows faded to nothing, as on a selection at rest, are not drawn.

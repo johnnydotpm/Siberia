@@ -252,19 +252,42 @@ abstract final class GlassPlatform {
   }
 }
 
-/// Tells the widgets below whether the app is drawn in its glass design.
+/// Tells the widgets below whether the app is drawn in its glass design,
+/// and how the glass Flutter draws is made.
 ///
 /// It is on when the user chose that design and the platform supports it.
 /// Without this widget above them, widgets draw the classic design.
 class GlassStyle extends InheritedWidget {
-  const GlassStyle({required this.enabled, required super.child, super.key});
+  const GlassStyle({
+    required this.enabled,
+    required super.child,
+    this.density = defaultDensity,
+    super.key,
+  });
+
+  /// Where iOS 27 starts its glass: halfway between clearest and most
+  /// tinted.
+  static const double defaultDensity = 0.5;
 
   final bool enabled;
+
+  /// How tinted the drawn glass is, from 0, iOS 26's clear glass, to 1,
+  /// iOS 27's most tinted. See [GlassLook.densified].
+  final double density;
 
   static bool of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<GlassStyle>()?.enabled ??
       false;
 
+  /// The style above [context], or the one the app starts with.
+  static GlassStyle? maybeStyleOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<GlassStyle>();
+
+  /// How tinted the drawn glass under [context] is.
+  static double densityOf(BuildContext context) =>
+      maybeStyleOf(context)?.density ?? defaultDensity;
+
   @override
-  bool updateShouldNotify(GlassStyle oldWidget) => oldWidget.enabled != enabled;
+  bool updateShouldNotify(GlassStyle oldWidget) =>
+      oldWidget.enabled != enabled || oldWidget.density != density;
 }

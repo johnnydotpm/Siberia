@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:syberia/src/ui/glass/glass_material.dart';
 import 'package:syberia/src/ui/glass/glass_modals.dart';
 import 'package:syberia/src/ui/glass/glass_plate.dart';
+import 'package:syberia/src/ui/glass/glass_platform.dart';
 
 /// A colour of this app's pages and what UIKit's glass on iOS 26 shows of it,
 /// read off screenshots of the iPhone app.
@@ -73,6 +74,8 @@ void main() {
     bool dimmed = false,
     Size size = const Size.square(80),
     ShapeBorder shape = const RoundedRectangleBorder(),
+    // iOS 26's clear glass, which the samples were read off.
+    double density = 0,
   }) async {
     final screen = GlobalKey();
     await tester.pumpWidget(
@@ -80,18 +83,22 @@ void main() {
         key: screen,
         child: Directionality(
           textDirection: TextDirection.ltr,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              ColoredBox(color: page),
-              if (dimmed) ColoredBox(color: glassBarrierColor),
-              Center(
-                child: SizedBox.fromSize(
-                  size: size,
-                  child: GlassPlate(look: look, shape: shape),
+          child: GlassStyle(
+            enabled: true,
+            density: density,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ColoredBox(color: page),
+                if (dimmed) ColoredBox(color: glassBarrierColor),
+                Center(
+                  child: SizedBox.fromSize(
+                    size: size,
+                    child: GlassPlate(look: look, shape: shape),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -113,7 +120,14 @@ void main() {
     GlassLook look,
     Color page, {
     bool dimmed = false,
-  }) async => (await drawn(tester, look, page, dimmed: dimmed)).at(Offset.zero);
+    double density = 0,
+  }) async => (await drawn(
+    tester,
+    look,
+    page,
+    dimmed: dimmed,
+    density: density,
+  )).at(Offset.zero);
 
   /// Within [steps] of 255 on every channel.
   Matcher closeTo255(Color color, {int steps = 2}) => predicate<Color>(
@@ -185,6 +199,36 @@ void main() {
           reason: '${brightness.name} panel over ${sample.page}',
         );
       }
+    }
+  });
+
+  testWidgets('iOS 27 glass starts more tinted, takes in its grey as it is '
+      'tinted further, and still comes up out of nothing', (tester) async {
+    const red = Color(0xFFD83224);
+    for (final (brightness, grey) in [
+      (Brightness.light, 241.0),
+      (Brightness.dark, 35.0),
+    ]) {
+      double off(Color color) =>
+          ((color.r * 255 - grey).abs() +
+          (color.g * 255 - grey).abs() +
+          (color.b * 255 - grey).abs());
+      final look = GlassMaterial.chrome(brightness);
+      final clear = await through(tester, look, red);
+      final start = await through(
+        tester,
+        look,
+        red,
+        density: GlassStyle.defaultDensity,
+      );
+      final tinted = await through(tester, look, red, density: 1);
+      expect(off(start), lessThan(off(clear)), reason: brightness.name);
+      expect(off(tinted), lessThan(off(start)), reason: brightness.name);
+      expect(
+        await through(tester, look.faded(0), red, density: 1),
+        closeTo255(red, steps: 1),
+        reason: brightness.name,
+      );
     }
   });
 
