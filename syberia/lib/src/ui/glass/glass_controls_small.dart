@@ -64,6 +64,7 @@ class GlassCircleButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.size = 26,
+    this.over,
     super.key,
   });
 
@@ -71,6 +72,10 @@ class GlassCircleButton extends StatelessWidget {
   final String label;
   final VoidCallback onPressed;
   final double size;
+
+  /// The one colour the button stands on, if it does: see
+  /// [GlassPlate.over].
+  final Color? over;
 
   /// How far around the glass a tap still counts.
   static const double hitPad = 9;
@@ -92,6 +97,7 @@ class GlassCircleButton extends StatelessWidget {
             child: GlassPlate(
               look: GlassMaterial.button(brightness),
               shape: const CircleBorder(),
+              over: over,
               child: glyph,
             ),
           );
@@ -307,12 +313,17 @@ class GlassCornerHandle extends StatelessWidget {
   const GlassCornerHandle({
     this.mirrored = false,
     this.active = false,
+    this.over,
     super.key,
   });
 
   /// On the bottom left corner: for a tile that grows to the left.
   final bool mirrored;
   final bool active;
+
+  /// The one colour the handle stands on, if it does: see
+  /// [GlassPlate.over].
+  final Color? over;
 
   static const double box = 52;
   static const double overhang = 15;
@@ -333,6 +344,7 @@ class GlassCornerHandle extends StatelessWidget {
               )
             : GlassMaterial.button(theme.brightness),
         shape: _CornerBandBorder(band),
+        over: over,
       );
     }
     return SizedBox.square(dimension: box, child: glass);

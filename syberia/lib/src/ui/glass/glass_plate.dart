@@ -11,14 +11,15 @@ import 'glass_platform.dart';
 ///
 /// It is made of what Flutter has on every renderer: a filter over the page
 /// behind it, a hairline along its edge and a shadow around it. Where the
-/// renderer can also bend the page, the rim of the glass is a lens. Several
-/// plates under one [BackdropGroup] that do not overlap read the page in a
-/// single pass.
+/// renderer can also bend the page, the rim of the glass is a lens, bent in
+/// the same reading of the page. Several plates under one [BackdropGroup]
+/// that do not overlap and have no lens read the page in a single pass.
 class GlassPlate extends StatelessWidget {
   const GlassPlate({
     required this.look,
     required this.shape,
     this.child,
+    this.over,
     super.key,
   });
 
@@ -26,9 +27,23 @@ class GlassPlate extends StatelessWidget {
   final ShapeBorder shape;
   final Widget? child;
 
+  /// The colour the glass stands on, where that is all one colour, as a
+  /// tile's card under its buttons. Given, the glass is painted the colour
+  /// it would show there and reads nothing of the page.
+  final Color? over;
+
   @override
   Widget build(BuildContext context) {
-    final look = this.look.densified(GlassStyle.densityOf(context));
+    var look = this.look.densified(GlassStyle.densityOf(context));
+    final over = this.over;
+    if (over != null && look.veil == null) {
+      look = GlassLook.veiled(
+        look.over(over),
+        rim: look.rim,
+        shadows: look.shadows,
+        visibility: look.visibility,
+      );
+    }
     final direction = Directionality.maybeOf(context);
     final ratio = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
     // Shadows faded to nothing, as on a selection at rest, are not drawn.
@@ -38,39 +53,33 @@ class GlassPlate extends StatelessWidget {
     ];
     final content = child ?? const SizedBox.expand();
     final veil = look.veil;
-    final lens = look.bend > 0 && GlassLens.available
-        ? Positioned.fill(
-            child: GlassEdgeLens(
-              radius: _cornerRadius(shape, direction),
-              band: look.bend,
-              fold: look.fold * look.visibility,
-              disperse: look.disperse * look.visibility,
-            ),
-          )
-        : null;
+    final bends = look.bend > 0 && GlassLens.available;
+    GlassEdgeLens lens({GlassLook? under, Widget? child}) => GlassEdgeLens(
+      radius: _cornerRadius(shape, direction),
+      band: look.bend,
+      fold: look.fold * look.visibility,
+      disperse: look.disperse * look.visibility,
+      under: under,
+      child: child,
+    );
     final Widget glass;
     if (veil != null) {
       // Glass that is plain paint has nothing below it to bend, so its lens
       // goes over what lies on it.
       final filled = ColoredBox(color: veil, child: content);
-      glass = lens == null
+      glass = !bends
           ? filled
-          : Stack(fit: StackFit.passthrough, children: [filled, lens]);
-    } else if (lens != null) {
-      // The lens bends the glass below it and nothing that lies on it.
-      glass = Stack(
-        fit: StackFit.passthrough,
-        children: [
-          Positioned.fill(
-            child: BackdropFilter.grouped(
-              filter: look.filter,
-              child: const SizedBox.expand(),
-            ),
-          ),
-          lens,
-          content,
-        ],
-      );
+          : Stack(
+              fit: StackFit.passthrough,
+              children: [
+                filled,
+                Positioned.fill(child: lens()),
+              ],
+            );
+    } else if (bends) {
+      // The lens bends the page in the glass's own reading of it, and
+      // nothing that lies on the glass.
+      glass = lens(under: look, child: content);
     } else {
       glass = BackdropFilter.grouped(filter: look.filter, child: content);
     }

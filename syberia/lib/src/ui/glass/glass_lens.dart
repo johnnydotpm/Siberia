@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import 'glass_material.dart';
+
 /// The lens at the edge of drawn glass: the rim of Apple's Liquid Glass does
 /// not show what lies under it but a squeezed mirror image of what lies
 /// further in.
@@ -29,13 +31,16 @@ abstract final class GlassLens {
 }
 
 /// Bends what shows through the rim of a rounded piece of glass as large as
-/// this widget. It goes over whatever it is to bend.
+/// this widget. It goes over whatever it is to bend, or, with [under], is
+/// that glass itself: the page is bent and then made into [under]'s glass
+/// in one reading, with [child] on it.
 class GlassEdgeLens extends SingleChildRenderObjectWidget {
   const GlassEdgeLens({
     required this.radius,
     required this.band,
     this.fold = 1,
     this.disperse = 0,
+    this.under,
     super.child,
     super.key,
   });
@@ -58,9 +63,13 @@ class GlassEdgeLens extends SingleChildRenderObjectWidget {
   /// together, at the cost of a single reading of the page.
   final double disperse;
 
+  /// The glass the bent page is made into, if this lens is that glass's
+  /// own.
+  final GlassLook? under;
+
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderGlassEdgeLens(radius, band, fold, disperse);
+      _RenderGlassEdgeLens(radius, band, fold, disperse, under);
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) {
@@ -68,12 +77,19 @@ class GlassEdgeLens extends SingleChildRenderObjectWidget {
       ..radius = radius
       ..band = band
       ..fold = fold
-      ..disperse = disperse;
+      ..disperse = disperse
+      ..under = under;
   }
 }
 
 class _RenderGlassEdgeLens extends RenderProxyBox {
-  _RenderGlassEdgeLens(this._radius, this._band, this._fold, this._disperse);
+  _RenderGlassEdgeLens(
+    this._radius,
+    this._band,
+    this._fold,
+    this._disperse,
+    this._under,
+  );
 
   double get radius => _radius;
   double _radius;
@@ -111,6 +127,15 @@ class _RenderGlassEdgeLens extends RenderProxyBox {
     markNeedsPaint();
   }
 
+  GlassLook? get under => _under;
+  GlassLook? _under;
+  set under(GlassLook? value) {
+    if (identical(_under, value)) return;
+    if ((_under == null) != (value == null)) markNeedsCompositingBitsUpdate();
+    _under = value;
+    markNeedsPaint();
+  }
+
   /// Whether this lens could ever push a layer. It has to keep saying so
   /// even if the shader gives out later.
   final bool _layered = GlassLens.available;
@@ -120,22 +145,24 @@ class _RenderGlassEdgeLens extends RenderProxyBox {
   bool get _bends => band > 0 && fold.abs() >= 0.002;
 
   @override
-  bool get alwaysNeedsCompositing => _layered && _bends;
+  bool get alwaysNeedsCompositing => under != null || (_layered && _bends);
 
   @override
   void paint(PaintingContext context, Offset offset) {
     final program = GlassLens._program;
-    if (program == null || size.isEmpty || !_bends) {
+    final under = this.under;
+    if (size.isEmpty || (under == null && (program == null || !_bends))) {
       layer = null;
       super.paint(context, offset);
       return;
     }
-    final lens = (layer as _LensLayer?) ?? _LensLayer(program.fragmentShader())
+    final lens = (layer as _LensLayer?) ?? _LensLayer(program?.fragmentShader())
       ..glass = offset & size
       ..radius = math.min(radius, size.shortestSide / 2)
       ..band = band
-      ..fold = fold.clamp(-1.0, 1.0)
-      ..disperse = disperse.clamp(0.0, 1.0);
+      ..fold = _bends ? fold.clamp(-1.0, 1.0) : 0
+      ..disperse = disperse.clamp(0.0, 1.0)
+      ..under = under;
     context.pushLayer(lens, super.paint, offset);
     layer = lens;
   }
@@ -150,7 +177,7 @@ class _RenderGlassEdgeLens extends RenderProxyBox {
 class _LensLayer extends ContainerLayer {
   _LensLayer(this._shader);
 
-  final ui.FragmentShader _shader;
+  final ui.FragmentShader? _shader;
 
   /// The glass, in the coordinates this layer is painted in.
   Rect glass = Rect.zero;
@@ -159,21 +186,25 @@ class _LensLayer extends ContainerLayer {
   double fold = 1;
   double disperse = 0;
 
+  /// The glass the bent page is made into, when the lens is part of it.
+  GlassLook? under;
+
   @override
   bool get alwaysNeedsAddToScene => true;
 
   @override
   void addToScene(ui.SceneBuilder builder) {
-    ui.ImageFilter? filter;
-    if (GlassLens.available) {
+    ui.ImageFilter? lens;
+    if (GlassLens.available && _shader != null && fold.abs() >= 0.002) {
       try {
-        filter = _filter();
+        lens = _filter(_shader);
       } on Object {
         // A renderer that will not take the shader after all gets flat glass
         // from here on, not a frame that fails to come together.
         GlassLens._program = null;
       }
     }
+    final filter = under?.filterAround(lens) ?? lens;
     if (filter == null) {
       engineLayer = null;
       addChildrenToScene(builder);
@@ -189,7 +220,7 @@ class _LensLayer extends ContainerLayer {
 
   /// The filter for where the glass is now, or null where it is turned or
   /// seen in perspective, which the lens is not made for.
-  ui.ImageFilter? _filter() {
+  ui.ImageFilter? _filter(ui.FragmentShader shader) {
     final ancestors = <ContainerLayer>[];
     for (var layer = parent; layer != null; layer = layer.parent) {
       ancestors.add(layer);
@@ -213,7 +244,7 @@ class _LensLayer extends ContainerLayer {
     }
     final onScreen = MatrixUtils.transformRect(toScreen, glass);
     final scale = (m[0] + m[5]) / 2;
-    _shader
+    shader
       ..setFloat(2, onScreen.center.dx)
       ..setFloat(3, onScreen.center.dy)
       ..setFloat(4, onScreen.width / 2)
@@ -222,12 +253,12 @@ class _LensLayer extends ContainerLayer {
       ..setFloat(7, band * scale)
       ..setFloat(8, fold)
       ..setFloat(9, disperse);
-    return ui.ImageFilter.shader(_shader);
+    return ui.ImageFilter.shader(shader);
   }
 
   @override
   void dispose() {
-    _shader.dispose();
+    _shader?.dispose();
     super.dispose();
   }
 }

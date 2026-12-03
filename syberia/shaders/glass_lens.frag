@@ -45,6 +45,9 @@ void main() {
   vec2 out_from_spine = from_center - spine;
   float depth = u_radius - length(out_from_spine);
   float pull = clamp(1.0 - depth / max(u_band, 0.001), 0.0, 1.0);
+  // Outside the glass nothing is bent: a blur after the lens reaches out
+  // there, and must find the page, not more of the mirror.
+  if (depth < 0.0) pull = 0.0;
   pull *= sqrt(pull) * u_fold;
   vec2 seen = u_center + spine + out_from_spine * (1.0 - pull);
   // Flutter up to 3.44 handed such a picture over upside down on OpenGL ES,

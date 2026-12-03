@@ -249,22 +249,52 @@ class GlassLook {
 
   /// The filter that turns the page behind the glass into what shows
   /// through it.
-  ui.ImageFilter get filter {
-    final colour = ColorFilter.matrix([
+  ui.ImageFilter get filter => filterAround(null);
+
+  /// [filter] with [lens] bending the page first, in the same reading of
+  /// it.
+  ///
+  /// The blur comes last. Impeller blurs only as much of the page as the
+  /// glass covers when the blur is the outermost filter, and the whole of
+  /// it otherwise (as a renderer's changelog and flutter/flutter#196728
+  /// report; not measured here). The colours are remapped before the blur,
+  /// which comes to the same over all but the most saturated edges.
+  ui.ImageFilter filterAround(ui.ImageFilter? lens) {
+    ui.ImageFilter filter = ColorFilter.matrix([
       tone[0], tone[1], tone[2], 0, tone[3], //
       tone[4], tone[5], tone[6], 0, tone[7], //
       tone[8], tone[9], tone[10], 0, tone[11], //
       0, 0, 0, 1, 0,
     ]);
-    if (blur <= 0) return colour;
+    if (lens != null) {
+      filter = ui.ImageFilter.compose(outer: filter, inner: lens);
+    }
+    if (blur <= 0) return filter;
     return ui.ImageFilter.compose(
-      outer: colour,
-      inner: ui.ImageFilter.blur(
+      outer: ui.ImageFilter.blur(
         sigmaX: blur,
         sigmaY: blur,
         // At the screen's edge the blur has to make up what lies beyond it.
         tileMode: TileMode.mirror,
       ),
+      inner: filter,
+    );
+  }
+
+  /// What this glass shows over a page all of [page]'s colour: the blur
+  /// changes nothing there, so only [tone] does.
+  Color over(Color page) {
+    double channel(int row) =>
+        (tone[row * 4] * page.r +
+                tone[row * 4 + 1] * page.g +
+                tone[row * 4 + 2] * page.b +
+                tone[row * 4 + 3] / 255)
+            .clamp(0.0, 1.0);
+    return Color.from(
+      alpha: 1,
+      red: channel(0),
+      green: channel(1),
+      blue: channel(2),
     );
   }
 }

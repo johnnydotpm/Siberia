@@ -504,6 +504,10 @@ class _TodayEditorState extends State<_TodayEditor> {
           key: ValueKey('today-remove-$id'),
           icon: Icons.remove_rounded,
           label: context.trArgs('todayRemoveItem', {'name': name}),
+          // Most of it lies on the card, and the rest on a page of nearly
+          // the same colour, so it need not read the page: dozens of them
+          // sit on the screen at once.
+          over: _glassCardColor(context),
           onPressed: () {
             HapticFeedback.lightImpact();
             onPressed();
@@ -755,7 +759,10 @@ class _TodayEditorState extends State<_TodayEditor> {
               ..onCancel = _stretchEnd,
           ),
         },
-        child: GlassCornerHandle(active: active),
+        child: GlassCornerHandle(
+          active: active,
+          over: _glassCardColor(context),
+        ),
       ),
     ),
   );

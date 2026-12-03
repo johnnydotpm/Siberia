@@ -1,9 +1,11 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:syberia/src/ui/glass/glass_lens.dart';
 import 'package:syberia/src/ui/glass/glass_material.dart';
 import 'package:syberia/src/ui/glass/glass_modals.dart';
 import 'package:syberia/src/ui/glass/glass_plate.dart';
@@ -76,6 +78,7 @@ void main() {
     ShapeBorder shape = const RoundedRectangleBorder(),
     // iOS 26's clear glass, which the samples were read off.
     double density = 0,
+    Color? over,
   }) async {
     final screen = GlobalKey();
     await tester.pumpWidget(
@@ -94,7 +97,7 @@ void main() {
                 Center(
                   child: SizedBox.fromSize(
                     size: size,
-                    child: GlassPlate(look: look, shape: shape),
+                    child: GlassPlate(look: look, shape: shape, over: over),
                   ),
                 ),
               ],
@@ -229,6 +232,76 @@ void main() {
         closeTo255(red, steps: 1),
         reason: brightness.name,
       );
+    }
+  });
+
+  test('the blur comes last, after the colours and after the lens', () {
+    final look = GlassMaterial.chrome(Brightness.light);
+    final steps = RegExp(r'source -> (.*) -> result')
+        .firstMatch(
+          look
+              .filterAround(ui.ImageFilter.dilate(radiusX: 1, radiusY: 1))
+              .toString(),
+        )!
+        .group(1)!;
+    expect(steps, startsWith('dilate('));
+    expect(steps.indexOf('matrix('), greaterThan(0));
+    expect(steps.indexOf('blur('), greaterThan(steps.indexOf('matrix(')));
+    expect(look.filter.toString(), isNot(contains('dilate(')));
+  });
+
+  testWidgets(
+    'glass with a lens bends the page in its own reading of it',
+    (tester) async {
+      await tester.runAsync(GlassLens.load);
+      expect(GlassLens.available, isTrue);
+      final picture = await drawn(
+        tester,
+        GlassMaterial.panel(Brightness.light),
+        const Color(0xFF2446A8),
+        size: const Size(200, 120),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+      );
+      expect(find.byType(BackdropFilter), findsNothing);
+      expect(find.byType(GlassEdgeLens), findsOneWidget);
+      // Over one colour the bent rim shows the same glass as the middle.
+      expect(
+        picture.at(const Offset(-97, 0)),
+        closeTo255(picture.at(Offset.zero), steps: 3),
+      );
+    },
+    // Only the Impeller renderer runs the shader: flutter test
+    // --enable-impeller.
+    skip: !ui.ImageFilter.isShaderFilterSupported,
+  );
+
+  testWidgets('glass told the colour it stands on shows what it would show '
+      'over it, reading nothing', (tester) async {
+    for (final brightness in Brightness.values) {
+      final page = brightness == Brightness.light
+          ? const Color(0xFFFFFFFF)
+          : const Color(0xFF1B2226);
+      for (final look in [
+        GlassMaterial.button(brightness),
+        GlassMaterial.chrome(brightness),
+        GlassMaterial.panel(brightness),
+      ]) {
+        final read = await through(
+          tester,
+          look,
+          page,
+          density: GlassStyle.defaultDensity,
+        );
+        final painted = (await drawn(
+          tester,
+          look,
+          page,
+          density: GlassStyle.defaultDensity,
+          over: page,
+        )).at(Offset.zero);
+        expect(find.byType(BackdropFilter), findsNothing);
+        expect(painted, closeTo255(read), reason: brightness.name);
+      }
     }
   });
 

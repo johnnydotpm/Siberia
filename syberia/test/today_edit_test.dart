@@ -147,6 +147,23 @@ void main() {
     await _done(tester, controller);
   });
 
+  testWidgets('the «−» buttons and the corners read nothing of the page: '
+      'they stand on the cards', (tester) async {
+    final controller = await _pump(tester);
+    await _edit(tester);
+    for (final finder in [
+      find.byType(GlassCircleButton),
+      find.byType(GlassCornerHandle),
+    ]) {
+      expect(finder, findsWidgets);
+      expect(
+        find.descendant(of: finder, matching: find.byType(BackdropFilter)),
+        findsNothing,
+      );
+    }
+    await _done(tester, controller);
+  });
+
   testWidgets('«−» takes a tile or a block away at once, and it stays away', (
     tester,
   ) async {
