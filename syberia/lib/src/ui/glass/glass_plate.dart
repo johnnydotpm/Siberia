@@ -7,6 +7,44 @@ import 'glass_lens.dart';
 import 'glass_material.dart';
 import 'glass_platform.dart';
 
+/// Makes the glass below come up out of the page as [reveal] runs from 0
+/// to 1, the way a glass panel appears, with what lies on it fading in.
+///
+/// A fade over the glass would not do: a filter over the page has no page
+/// to read inside a layer that is being faded, so the glass would show
+/// nothing while it came in. What lies beside the glass rather than on it
+/// goes in a [GlassRevealFade].
+class GlassReveal extends InheritedNotifier<Animation<double>> {
+  const GlassReveal({
+    required Animation<double> reveal,
+    required super.child,
+    super.key,
+  }) : super(notifier: reveal);
+
+  /// How far the glass under [context] has come in, or null when nothing
+  /// above it brings it in.
+  static double? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<GlassReveal>()
+      ?.notifier
+      ?.value
+      .clamp(0.0, 1.0);
+}
+
+/// What goes with revealing glass but is not glass itself: it fades in as
+/// the glass comes in. Glass within it is in at once, so it does not fade
+/// twice.
+class GlassRevealFade extends StatelessWidget {
+  const GlassRevealFade({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Opacity(
+    opacity: GlassReveal.maybeOf(context) ?? 1,
+    child: GlassReveal(reveal: kAlwaysCompleteAnimation, child: child),
+  );
+}
+
 /// A piece of glass in the given [shape], with [child] on it.
 ///
 /// It is made of what Flutter has on every renderer: a filter over the page
@@ -34,7 +72,11 @@ class GlassPlate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    var look = this.look.densified(GlassStyle.densityOf(context));
+    // Glass on its way in comes up out of the page.
+    final shown = GlassReveal.maybeOf(context);
+    var look = (shown == null ? this.look : this.look.faded(shown)).densified(
+      GlassStyle.densityOf(context),
+    );
     final over = this.over;
     if (MediaQuery.maybeHighContrastOf(context) ?? false) {
       look = look.contrasted(Theme.of(context).brightness);
@@ -58,7 +100,9 @@ class GlassPlate extends StatelessWidget {
       for (final shadow in look.shadows)
         if (shadow.color.a > 0) shadow,
     ];
-    final content = child ?? const SizedBox.expand();
+    Widget content = child ?? const SizedBox.expand();
+    // What lies on it fades in with it.
+    if (shown != null) content = GlassRevealFade(child: content);
     final veil = look.veil;
     final bends = look.bend > 0 && GlassLens.available;
     final corner = _lensCorner(shape, direction);

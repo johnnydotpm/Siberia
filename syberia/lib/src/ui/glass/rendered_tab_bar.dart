@@ -368,43 +368,47 @@ class _RenderedGlassTabBarState extends State<RenderedGlassTabBar> {
           ),
         ),
         Positioned.fill(
-          child: selecting
-              ? ClipPath(
-                  // No layer of its own, which Impeller would make on every
-                  // frame: tabs need no smoother edge than the clip gives.
-                  clipBehavior: Clip.antiAlias,
-                  clipper: _AroundSelection(grown, squash),
-                  child: tabs(selected: false),
-                )
-              : tabs(selected: false),
+          child: GlassRevealFade(
+            child: selecting
+                ? ClipPath(
+                    // No layer of its own, which Impeller would make on every
+                    // frame: tabs need no smoother edge than the clip gives.
+                    clipBehavior: Clip.antiAlias,
+                    clipper: _AroundSelection(grown, squash),
+                    child: tabs(selected: false),
+                  )
+                : tabs(selected: false),
+          ),
         ),
         if (selecting)
           Positioned.fromRect(
             rect: grown,
-            child: Transform(
-              alignment: Alignment.center,
-              transform: squash,
-              child: _Selection(
-                lens: lens,
-                // The shade iOS 26 lays under the open tab.
-                shade: open
-                    ? (dark ? Colors.white : Colors.black).withValues(
-                        alpha: dark ? 0.14 : 0.07,
-                      )
-                    : Colors.transparent,
-                look: GlassMaterial.lens(theme.brightness),
-                // The same tabs once more, each where it is in the capsule.
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Positioned(
-                      left: -grown.left,
-                      top: -grown.top,
-                      width: _width,
-                      height: RenderedGlassTabBar.capsuleHeight,
-                      child: tabs(selected: true),
-                    ),
-                  ],
+            child: GlassRevealFade(
+              child: Transform(
+                alignment: Alignment.center,
+                transform: squash,
+                child: _Selection(
+                  lens: lens,
+                  // The shade iOS 26 lays under the open tab.
+                  shade: open
+                      ? (dark ? Colors.white : Colors.black).withValues(
+                          alpha: dark ? 0.14 : 0.07,
+                        )
+                      : Colors.transparent,
+                  look: GlassMaterial.lens(theme.brightness),
+                  // The same tabs once more, each where it is in the capsule.
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned(
+                        left: -grown.left,
+                        top: -grown.top,
+                        width: _width,
+                        height: RenderedGlassTabBar.capsuleHeight,
+                        child: tabs(selected: true),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

@@ -7,6 +7,7 @@ import 'package:syberia/src/domain/models.dart';
 import 'package:syberia/src/state/app_controller.dart';
 import 'package:syberia/src/theme/wallpaper_colors.dart';
 import 'package:syberia/src/ui/expressive/expressive.dart';
+import 'package:syberia/src/ui/glass/glass_plate.dart';
 import 'package:syberia/src/ui/glass/glass_platform.dart';
 import 'package:syberia/src/ui/glass/glass_toolbar.dart';
 import 'package:syberia/src/ui/glass/rendered_tab_bar.dart';
@@ -134,6 +135,45 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(RenderedGlassTabBar), findsOneWidget);
     expect(key('glass-bar-button-compose'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the tab bar gives way to the actions with its glass reading '
+      'the page all the way, under no fade', (tester) async {
+    GlassPlatform.debugSetBackend(GlassBackend.rendered);
+    await open(tester, AppDesign.glass);
+    await tester.tap(key('messages-select'));
+    // The actions are asked for a frame later, and come in from then on.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    await tester.pump(const Duration(milliseconds: 80));
+    for (final bar in [RenderedGlassTabBar, GlassToolbar]) {
+      final plate = find
+          .descendant(of: find.byType(bar), matching: find.byType(GlassPlate))
+          .first;
+      // Glass under a fading layer would have no page behind it to read.
+      expect(
+        find.ancestor(of: plate, matching: find.byType(FadeTransition)),
+        findsNothing,
+      );
+      expect(
+        find.ancestor(
+          of: plate,
+          matching: find.byWidgetPredicate(
+            (w) => w is Opacity && w.opacity < 1,
+          ),
+        ),
+        findsNothing,
+      );
+      // It comes up out of the page, or sinks into it, on its own.
+      expect(
+        GlassReveal.maybeOf(tester.element(plate)),
+        inExclusiveRange(0, 1),
+        reason: '$bar',
+      );
+    }
+    await tester.pumpAndSettle();
+    expect(find.byType(RenderedGlassTabBar), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

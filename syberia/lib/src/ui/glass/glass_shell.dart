@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'glass_fade.dart';
 import 'glass_items.dart';
 import 'glass_material.dart';
+import 'glass_plate.dart';
 import 'glass_platform.dart';
 import 'native_bar_buttons.dart';
 import 'native_glass_surface.dart';
@@ -924,15 +925,17 @@ class _BottomBar extends StatelessWidget {
           ),
         ),
         // The tab bar gives way to the actions, and comes back, the way a
-        // glass panel settles: it fades in from a little smaller. UIKit's
-        // tab bar is a view of its own that a fade would not reach.
+        // glass panel settles: it comes up out of the page from a little
+        // smaller, its glass reading the page all the way, which a fade
+        // over it would stop. UIKit's tab bar is a view of its own that
+        // this would not reach.
         if (GlassPlatform.backend == GlassBackend.rendered && !reduceMotion)
           AnimatedSwitcher(
             duration: const Duration(milliseconds: 260),
             switchInCurve: Curves.easeOutCubic,
             switchOutCurve: Curves.easeInCubic,
-            transitionBuilder: (child, animation) => FadeTransition(
-              opacity: animation,
+            transitionBuilder: (child, animation) => GlassReveal(
+              reveal: animation,
               child: ScaleTransition(
                 scale: Tween<double>(begin: 0.94, end: 1).animate(animation),
                 child: child,
