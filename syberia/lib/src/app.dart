@@ -13,6 +13,7 @@ import 'ui/app_shell.dart';
 import 'ui/brand/brand_events.dart';
 import 'ui/expressive/expressive_style.dart';
 import 'ui/glass/glass_platform.dart';
+import 'ui/glass/glass_quality.dart';
 import 'ui/screen_transitions.dart';
 
 class SyberiaApp extends StatefulWidget {
@@ -31,14 +32,27 @@ class _SyberiaAppState extends State<SyberiaApp> with WidgetsBindingObserver {
   /// once beneath it rather than fading on its own.
   final _revealing = ValueNotifier(false);
 
+  /// Takes the glass Flutter draws down a tier on a phone that cannot keep
+  /// up with it.
+  late final _quality = GlassQualityMonitor(
+    tier: () => widget.controller.glassTier,
+    drawn: () =>
+        GlassPlatform.backend == GlassBackend.rendered &&
+        widget.controller.design == AppDesign.glass &&
+        !widget.controller.glassSolid,
+    onLower: (tier) => unawaited(widget.controller.setGlassTier(tier)),
+  );
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (GlassPlatform.backend == GlassBackend.rendered) _quality.start();
   }
 
   @override
   void dispose() {
+    _quality.stop();
     WidgetsBinding.instance.removeObserver(this);
     _revealing.dispose();
     super.dispose();
@@ -139,6 +153,7 @@ class _SyberiaAppState extends State<SyberiaApp> with WidgetsBindingObserver {
                   enabled: glass,
                   density: density,
                   solid: widget.controller.glassSolid,
+                  tier: widget.controller.glassTier,
                   child: child!,
                 ),
                 child: ExpressiveStyle(enabled: expressive, child: child!),

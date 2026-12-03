@@ -23,6 +23,7 @@ import '../domain/together.dart'
 import '../home_widget.dart';
 import '../home_widget.dart' as home_widget show displaySubject;
 import '../l10n/app_localizations.dart';
+import '../ui/glass/glass_quality.dart';
 import '../school_notifications.dart';
 import '../test_reminders.dart';
 import '../theme/wallpaper_colors.dart';
@@ -79,6 +80,7 @@ class AppController extends ChangeNotifier {
   bool _useWallpaperColors = true;
   final _glassDensity = ValueNotifier<double>(0.5);
   bool _glassSolid = false;
+  GlassTier _glassTier = GlassTier.full;
   WallpaperColors? _wallpaperColors;
   AppColorMode _colorMode = AppColorMode.system;
   GradeAverageSettings _gradeAverage = const GradeAverageSettings();
@@ -429,6 +431,9 @@ class AppController extends ChangeNotifier {
   /// Whether the drawn glass is solid, for less transparency.
   bool get glassSolid => _glassSolid;
 
+  /// How much of the drawn glass this phone keeps up with.
+  GlassTier get glassTier => _glassTier;
+
   /// The colours Android picked from the wallpaper; null where the phone
   /// has none, so there is nothing to choose.
   WallpaperColors? get wallpaperColors => _wallpaperColors;
@@ -572,6 +577,9 @@ class AppController extends ChangeNotifier {
     _useWallpaperColors = await _repository.loadUseWallpaperColors();
     _glassDensity.value = await _repository.loadGlassDensity();
     _glassSolid = await _repository.loadGlassSolid();
+    _glassTier =
+        GlassTier.values.asNameMap()[await _repository.loadGlassTier()] ??
+        GlassTier.full;
     _colorMode = await _repository.loadColorMode();
     await _loadProfileSettings();
     _timetableView = await _repository.loadTimetableView();
@@ -1759,6 +1767,13 @@ class AppController extends ChangeNotifier {
   Future<void> setGlassDensity(double density, {bool keep = true}) async {
     _glassDensity.value = density.clamp(0.0, 1.0);
     if (keep) await _repository.saveGlassDensity(_glassDensity.value);
+  }
+
+  Future<void> setGlassTier(GlassTier tier) async {
+    if (_glassTier == tier) return;
+    _glassTier = tier;
+    notifyListeners();
+    await _repository.saveGlassTier(tier.name);
   }
 
   Future<void> setGlassSolid(bool solid) async {

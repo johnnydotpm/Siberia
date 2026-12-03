@@ -344,6 +344,27 @@ class GlassLook {
     );
   }
 
+  /// This glass where the phone cannot keep up with all of it: no lens,
+  /// and a lighter blur.
+  GlassLook lightened() {
+    final veil = this.veil;
+    if (veil != null) {
+      return GlassLook.veiled(
+        veil,
+        rim: rim,
+        shadows: shadows,
+        visibility: visibility,
+      );
+    }
+    return GlassLook(
+      blur: blur * 0.6,
+      tone: tone,
+      rim: rim,
+      shadows: shadows,
+      visibility: visibility,
+    );
+  }
+
   /// This glass made solid, for less transparency: the colour it shows
   /// over a plain page of [page]'s colour, with no lens. Glass of one
   /// colour keeps it.

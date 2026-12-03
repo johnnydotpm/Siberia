@@ -274,6 +274,32 @@ class _DebugMenuState extends State<_DebugMenu> {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
           const _GroupLabel('Build and report', accent: true),
+          if (GlassPlatform.backend == GlassBackend.rendered)
+            Card(
+              child: ListTile(
+                key: const ValueKey('debug-glass-tier'),
+                dense: true,
+                title: const Text('Glass quality'),
+                subtitle: Text(switch (_controller.glassTier) {
+                  GlassTier.full => 'full: blur, tint and lens',
+                  GlassTier.light =>
+                    'light: no lens, lighter blur '
+                        '(this phone fell behind)',
+                  GlassTier.veil =>
+                    'veil: solid colour '
+                        '(this phone fell behind twice)',
+                }),
+                trailing: TextButton(
+                  onPressed: _controller.glassTier == GlassTier.full
+                      ? null
+                      : () async {
+                          await _controller.setGlassTier(GlassTier.full);
+                          if (mounted) setState(() {});
+                        },
+                  child: const Text('Reset'),
+                ),
+              ),
+            ),
           Card(
             child: FutureBuilder(
               future: _about,

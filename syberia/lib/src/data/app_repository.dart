@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../app_build_info.dart';
 import '../domain/librus_error.dart';
 import '../domain/models.dart';
 import '../domain/today_news.dart';
@@ -96,6 +97,8 @@ class AppRepository {
   static const _wallpaperColorsKey = 'app_wallpaper_colors_v1';
   static const _glassDensityKey = 'glass_density_v1';
   static const _glassSolidKey = 'glass_solid_v1';
+  static const _glassTierKey = 'glass_tier_v1';
+  static const _glassTierBuildKey = 'glass_tier_build_v1';
   static const _colorModeKey = 'app_color_mode_v1';
   static const _gradePlusKey = 'grade_plus_value_v1';
   static const _gradeMinusKey = 'grade_minus_value_v1';
@@ -1388,6 +1391,25 @@ class AppRepository {
 
   Future<void> saveGlassDensity(double density) async =>
       (await _preferences).setDouble(_glassDensityKey, density);
+
+  /// How much of the glass this phone draws, by name, as this build of
+  /// the app found it; null for a new build, which starts with all of it.
+  Future<String?> loadGlassTier() async {
+    final preferences = await _preferences;
+    if (preferences.getString(_glassTierBuildKey) != _build) {
+      return null;
+    }
+    return preferences.getString(_glassTierKey);
+  }
+
+  Future<void> saveGlassTier(String tier) async {
+    final preferences = await _preferences;
+    await preferences.setString(_glassTierKey, tier);
+    await preferences.setString(_glassTierBuildKey, _build);
+  }
+
+  /// This build of the app: its version and its commit.
+  static String get _build => '${AppBuildInfo.version}+${AppBuildInfo.commit}';
 
   Future<bool> loadGlassSolid() async =>
       (await _preferences).getBool(_glassSolidKey) ?? false;

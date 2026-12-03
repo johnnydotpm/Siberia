@@ -685,7 +685,9 @@ class _ScrollEdgeState extends State<_ScrollEdge> {
     final density = GlassStyle.densityOf(context);
     // Solid glass has a solid edge, which reads nothing of the page.
     final solid = GlassStyle.solidOf(context);
-    if (density > _softUpTo || solid) {
+    // A phone that cannot keep up gets the edge of a single reading.
+    final light = GlassStyle.tierOf(context) != GlassTier.full;
+    if (density > _softUpTo || solid || light) {
       final veil = solid
           ? 1.0
           : _flatVeil + (0.95 - _flatVeil) * density.clamp(0.0, 1.0);

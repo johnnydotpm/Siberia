@@ -7,6 +7,9 @@ import 'package:flutter/widgets.dart';
 import '../../theme/app_theme.dart';
 import 'glass_fade.dart';
 import 'glass_lens.dart';
+import 'glass_quality.dart';
+
+export 'glass_quality.dart' show GlassTier;
 
 /// Sizes of the system bars, as UIKit reports them.
 @immutable
@@ -263,6 +266,7 @@ class GlassStyle extends InheritedWidget {
     required super.child,
     this.density = defaultDensity,
     this.solid = false,
+    this.tier = GlassTier.full,
     super.key,
   });
 
@@ -280,6 +284,9 @@ class GlassStyle extends InheritedWidget {
   /// solid, reads nothing of the page and bends nothing.
   final bool solid;
 
+  /// How much of the glass this phone draws: see [GlassQualityMonitor].
+  final GlassTier tier;
+
   static bool of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<GlassStyle>()?.enabled ??
       false;
@@ -296,11 +303,17 @@ class GlassStyle extends InheritedWidget {
   /// less transparency in the app, or for more contrast in the system.
   static bool solidOf(BuildContext context) =>
       (maybeStyleOf(context)?.solid ?? false) ||
+      tierOf(context) == GlassTier.veil ||
       (MediaQuery.maybeHighContrastOf(context) ?? false);
+
+  /// How much of the glass under [context] is drawn.
+  static GlassTier tierOf(BuildContext context) =>
+      maybeStyleOf(context)?.tier ?? GlassTier.full;
 
   @override
   bool updateShouldNotify(GlassStyle oldWidget) =>
       oldWidget.enabled != enabled ||
       oldWidget.density != density ||
-      oldWidget.solid != solid;
+      oldWidget.solid != solid ||
+      oldWidget.tier != tier;
 }

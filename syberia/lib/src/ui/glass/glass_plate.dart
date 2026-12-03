@@ -40,7 +40,10 @@ class GlassPlate extends StatelessWidget {
       look = look.contrasted(Theme.of(context).brightness);
     } else if (GlassStyle.solidOf(context)) {
       look = look.solidified(over ?? Theme.of(context).scaffoldBackgroundColor);
-    } else if (over != null && look.veil == null) {
+    } else if (GlassStyle.tierOf(context) == GlassTier.light) {
+      look = look.lightened();
+    }
+    if (over != null && look.veil == null) {
       look = GlassLook.veiled(
         look.over(over),
         rim: look.rim,
