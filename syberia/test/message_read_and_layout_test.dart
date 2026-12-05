@@ -12,6 +12,8 @@ import 'package:syberia/src/domain/models.dart';
 import 'package:syberia/src/state/app_controller.dart';
 import 'package:syberia/src/ui/glass/glass_platform.dart';
 
+import 'support/now_card.dart';
+
 /// Whether the action under [key] can be taken now.
 bool _enabled(WidgetTester tester, String key) =>
     tester
@@ -393,17 +395,15 @@ void main() {
     await tester.pumpWidget(SyberiaApp(controller: controller));
     await tester.pumpAndSettle();
     final card = find.byKey(const ValueKey('today-now-card'));
-    LinearProgressIndicator progress() => tester.widget(
-      find.descendant(of: card, matching: find.byType(LinearProgressIndicator)),
-    );
+    expect(card, findsOneWidget);
     expect(find.text('Ends in 36 min'), findsOneWidget);
-    expect(progress().value, closeTo(0.2, 0.01));
+    expect(lessonProgress(tester), closeTo(0.2, 0.01));
     // Animation ticks and rebuilds must not make the real lesson end early.
     await tester.pump(const Duration(seconds: 30));
     await controller.setColorMode(AppColorMode.amoled);
     await tester.pumpAndSettle();
     expect(find.text('Ends in 36 min'), findsOneWidget);
-    expect(progress().value, closeTo(0.2, 0.01));
+    expect(lessonProgress(tester), closeTo(0.2, 0.01));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();

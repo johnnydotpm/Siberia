@@ -11,11 +11,14 @@ class _TodayBlocks {
   AppSnapshot get data => controller.snapshot;
   DateTime get today => DateTime(now.year, now.month, now.day);
 
-  /// The glass design, with its own look of Today.
-  bool get glass => GlassStyle.of(context);
+  /// The design drawing Today.
+  _TodayLook get look => _TodayLook.of(context);
 
-  /// A block under its title; in the glass design the title has [icon] on
-  /// a square of [tone].
+  /// The glass design, with its own look of Today.
+  bool get glass => look == _TodayLook.glass;
+
+  /// A block under its title, which has [icon] on a square of [tone] in the
+  /// glass and Classic designs and on a shape in the Expressive one.
   Widget section(
     String title,
     int tab,
@@ -27,16 +30,13 @@ class _TodayBlocks {
     key: key,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      if (glass)
-        _GlassHeading(
-          title,
-          icon: icon,
-          tone: tone,
-          onAll: () => controller.selectTab(tab),
-        )
-      else
-        _Heading(title, onAll: () => controller.selectTab(tab)),
-      SizedBox(height: glass ? 8 : _Space.heading),
+      _TodayHeading(
+        title,
+        icon: icon,
+        tone: tone,
+        onAll: () => controller.selectTab(tab),
+      ),
+      SizedBox(height: glass ? 8 : 10),
       child,
     ],
   );
@@ -70,7 +70,7 @@ class _TodayBlocks {
       child: _MinuteClock(
         builder: (context, now) => glass
             ? _GlassNowCard(controller: controller, now: now)
-            : _NowCard(controller: controller, now: now),
+            : _MaterialNowCard(controller: controller, now: now),
       ),
     );
   }
@@ -78,9 +78,8 @@ class _TodayBlocks {
   Widget? freeDays() {
     final next = _nextFreeDays(data.freeDays, now);
     if (next == null) return null;
-    // The glass lesson card tells of the days off under way itself.
-    if (glass &&
-        controller.todayLayout.visible.contains(TodayBlock.currentLesson) &&
+    // The lesson card tells of the days off under way itself.
+    if (controller.todayLayout.visible.contains(TodayBlock.currentLesson) &&
         _glassHoliday(data.freeDays, now) != null &&
         !_todayNow(controller, now).hadToday) {
       return null;
@@ -96,11 +95,11 @@ class _TodayBlocks {
         .where((number) => number.isFor(now))
         .toList();
     if (numbers.isEmpty) return null;
-    // In the glass design it is one of the tiles: among the figures while
-    // they show, else a grid of its own.
-    if (glassTiles) {
+    // One of the tiles: among the figures while they show, else a grid of
+    // its own. In the view together it is a card, a number for each.
+    if (tiles) {
       if (controller.todayLayout.shows(TodayBlock.summary)) return null;
-      return _GlassWidgets(
+      return _TileWidgets(
         controller,
         items: _shownTiles(
           controller,
@@ -145,12 +144,12 @@ class _TodayBlocks {
     );
   }
 
-  /// Whether the figures show as the glass design's tiles, the lucky number
-  /// among them.
-  bool get glassTiles => glass && !controller.together;
+  /// Whether the figures show as tiles, the lucky number among them: in
+  /// every design, but for the view together, which sums up each profile.
+  bool get tiles => !controller.together;
 
   Widget? summary() {
-    if (glassTiles) {
+    if (tiles) {
       final items = _shownTiles(
         controller,
         lucky: controller.todayLayout.shows(TodayBlock.luckyNumber)
@@ -158,9 +157,9 @@ class _TodayBlocks {
             : const <LuckyNumber>[],
       );
       if (items.isEmpty) return null;
-      return _GlassWidgets(controller, items: items);
+      return _TileWidgets(controller, items: items);
     }
-    return _Summary(controller);
+    return _TogetherSummary(controller);
   }
 
   Widget? news() {
@@ -183,96 +182,33 @@ class _TodayBlocks {
       ),
       child: Text(context.tr('todayNewsSeen')),
     );
-    if (glass) {
-      return Column(
-        key: const ValueKey('today-news'),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _GlassHeading(
-            context.tr('todayNews'),
-            icon: Icons.new_releases_rounded,
-            tone: _GlassTones.news,
-            count: items.length,
-            note: sinceText,
-          ),
-          const SizedBox(height: 8),
-          _GlassGroup(
-            footer: seen,
-            children: [
-              for (final item in items.take(6))
-                _GlassRow(
-                  key: ValueKey(
-                    'today-news-${item.entry.kind.name}-${item.entry.id}',
-                  ),
-                  leading: item.leading,
-                  over: item.detail,
-                  title: item.title,
-                  trailing: _newsWhen(context, item.entry.at, now),
-                  onTap: item.onTap,
-                ),
-            ],
-          ),
-        ],
-      );
-    }
     return Column(
       key: const ValueKey('today-news'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          children: [
-            Expanded(
-              child: _Heading('${context.tr('todayNews')} · ${items.length}'),
-            ),
-            Flexible(
-              child: Text(
-                sinceText,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: _metaStyle(context),
-              ),
-            ),
-          ],
+        _TodayHeading(
+          context.tr('todayNews'),
+          icon: Icons.new_releases_rounded,
+          tone: _GlassTones.news,
+          count: items.length,
+          note: sinceText,
         ),
-        const SizedBox(height: _Space.heading),
-        Card(
-          margin: EdgeInsets.zero,
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              for (final (index, item) in items.take(6).indexed) ...[
-                if (index > 0) const Divider(height: 1, indent: 68),
-                ListTile(
-                  key: ValueKey(
-                    'today-news-${item.entry.kind.name}-'
-                    '${item.entry.id}',
-                  ),
-                  leading: item.leading,
-                  title: Text(
-                    item.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: _rowTitleStyle(context),
-                  ),
-                  subtitle: Text(
-                    item.detail,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: _metaStyle(context),
-                  ),
-                  trailing: Text(
-                    _newsWhen(context, item.entry.at, now),
-                    style: _metaStyle(context),
-                  ),
-                  onTap: item.onTap,
+        SizedBox(height: glass ? 8 : 10),
+        _TodayGroup(
+          footer: seen,
+          children: [
+            for (final item in items.take(6))
+              _TodayRow(
+                key: ValueKey(
+                  'today-news-${item.entry.kind.name}-${item.entry.id}',
                 ),
-              ],
-              const Divider(height: 1),
-              seen,
-            ],
-          ),
+                leading: item.leading,
+                over: item.detail,
+                title: item.title,
+                trailing: _newsWhen(context, item.entry.at, now),
+                onTap: item.onTap,
+              ),
+          ],
         ),
       ],
     );
@@ -437,50 +373,23 @@ class _TodayBlocks {
   }
 
   Widget? homework() {
-    if (glass) {
-      // Ticked work stays, struck through, until its day: a tap on Today
-      // can take it back.
-      final upcoming =
-          data.events
-              .where(
-                (item) =>
-                    item.kind == EventKind.homework &&
-                    !item.date.isBefore(today),
-              )
-              .toList()
-            ..sort((a, b) => a.date.compareTo(b.date));
-      if (!upcoming.any((item) => !controller.isHomeworkDone(item))) {
-        return null;
-      }
-      return section(
-        context.tr('homework'),
-        _Pages.homework,
-        _GlassHomework(controller, upcoming.take(3).toList(), now: now),
-        icon: Icons.assignment_rounded,
-        tone: _GlassTones.homework,
-        key: const ValueKey('today-homework'),
-      );
-    }
-    final homework =
+    // Ticked work stays, struck through, until its day: a tap on Today can
+    // take it back.
+    final upcoming =
         data.events
             .where(
               (item) =>
-                  item.kind == EventKind.homework &&
-                  !item.date.isBefore(today) &&
-                  // Done is off the list of what is to do.
-                  !controller.isHomeworkDone(item),
+                  item.kind == EventKind.homework && !item.date.isBefore(today),
             )
             .toList()
           ..sort((a, b) => a.date.compareTo(b.date));
-    if (homework.isEmpty) return null;
+    if (!upcoming.any((item) => !controller.isHomeworkDone(item))) {
+      return null;
+    }
     return section(
       context.tr('homework'),
       _Pages.homework,
-      spaced(
-        homework
-            .take(3)
-            .map((item) => (item.id, _HomeworkCard(item, now: now))),
-      ),
+      _TodayHomework(controller, upcoming.take(3).toList(), now: now),
       icon: Icons.assignment_rounded,
       tone: _GlassTones.homework,
       key: const ValueKey('today-homework'),
@@ -500,9 +409,7 @@ class _TodayBlocks {
     return section(
       context.tr('todayExams'),
       _Pages.events,
-      glass
-          ? _GlassEvents(events.take(3).toList())
-          : spaced(events.take(3).map((item) => (item.id, _EventTile(item)))),
+      _TodayEvents(events.take(3).toList()),
       icon: Icons.event_rounded,
       tone: _GlassTones.events,
       key: const ValueKey('today-events'),
@@ -513,6 +420,32 @@ class _TodayBlocks {
     final unread = data.messages.where((item) => item.unread).toList()
       ..sort((a, b) => b.receivedAt.compareTo(a.receivedAt));
     if (unread.isEmpty) return null;
+    if (!glass) {
+      // On one card in Classic, a piece each in Expressive, as the lists.
+      return section(
+        context.tr('todayUnreadMessages'),
+        _Pages.messages,
+        _TodayGroup(
+          indent: 72,
+          children: [
+            for (final item in unread.take(2))
+              KeyedSubtree(
+                key: ValueKey(item.id),
+                child: _MessageRow(
+                  controller,
+                  item,
+                  now: now,
+                  onCard: true,
+                  folder: context.tr('today'),
+                ),
+              ),
+          ],
+        ),
+        icon: Icons.mail_rounded,
+        tone: _GlassTones.messages,
+        key: const ValueKey('today-messages'),
+      );
+    }
     return section(
       context.tr('todayUnreadMessages'),
       _Pages.messages,

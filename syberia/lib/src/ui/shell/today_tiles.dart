@@ -1,10 +1,10 @@
 part of '../app_shell.dart';
 
-/// One tile on a glass Today: which it is, the lucky number it shows when it
-/// is that one, and its size.
+/// One tile on Today: which it is, the lucky number it shows when it is
+/// that one, and its size.
 typedef _TileItem = ({TodayTile tile, LuckyNumber? number, TileSize size});
 
-/// The tiles that show on a glass Today, in the user's order. The lucky
+/// The tiles that show on Today, in the user's order. The lucky
 /// number is a tile for each of [lucky]; [only] keeps just those tiles.
 List<_TileItem> _shownTiles(
   AppController controller, {
@@ -24,8 +24,8 @@ List<_TileItem> _shownTiles(
 /// two columns: the average, attendance, the unread messages and the lucky
 /// number. A place left free stays empty. Every tile has a row of its own
 /// with large text.
-class _GlassWidgets extends StatelessWidget {
-  const _GlassWidgets(this.controller, {required this.items});
+class _TileWidgets extends StatelessWidget {
+  const _TileWidgets(this.controller, {required this.items});
   final AppController controller;
   final List<_TileItem> items;
 
@@ -225,8 +225,16 @@ class _RenderTileGrid extends RenderBox
       final height = data.size.rows == 2
           ? heights[row] + _tileGridGap + heights[row + 1]
           : heights[row];
+      // At least as tall as its rows, not exactly: a tile whose text grows
+      // after a sync lays the grid out again, and its row grows with it.
+      final tileWidth = _widthOf(data, width);
       child.layout(
-        BoxConstraints.tightFor(width: _widthOf(data, width), height: height),
+        BoxConstraints(
+          minWidth: tileWidth,
+          maxWidth: tileWidth,
+          minHeight: height,
+        ),
+        parentUsesSize: true,
       );
       data.offset = Offset(
         oneColumn ? 0 : data.spot.column * (column + _tileGridGap),
@@ -398,26 +406,17 @@ Widget _tileOf(
   }
 }
 
-/// The card under a wide or a large tile.
+/// The card under a tile, of [tone] or of the screen's colours, in the
+/// design's look.
 class _TileCard extends StatelessWidget {
-  const _TileCard({required this.child, this.background, this.onTap});
+  const _TileCard({required this.child, this.tone, this.onTap});
   final Widget child;
-  final Color? background;
+  final _TileTone? tone;
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: background ?? _glassCardColor(context),
-    borderRadius: BorderRadius.circular(22),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: child,
-      ),
-    ),
-  );
+  Widget build(BuildContext context) =>
+      _TileLook.of(context).card(tone: tone, onTap: onTap, child: child);
 }
 
 /// A wide tile's two halves side by side, or a tall one's one above the
@@ -427,9 +426,11 @@ Widget _split(
   TileSize size, {
   required Widget first,
   required Widget second,
+  _TileTone? tone,
   VoidCallback? onTap,
   bool narrowFirst = false,
 }) => _TileCard(
+  tone: tone,
   onTap: onTap,
   child: size == TileSize.tall
       ? Column(
@@ -452,43 +453,61 @@ Widget _split(
         ),
 );
 
-/// The small grey line naming what a tile shows.
+/// The colour of a tile's figures, and of its quieter lines.
+Color _tileText(BuildContext context) =>
+    _TileInk.of(context)?.text ?? Theme.of(context).colorScheme.onSurface;
+
+Color _tileMuted(BuildContext context) =>
+    _TileInk.of(context)?.muted ??
+    Theme.of(context).colorScheme.onSurfaceVariant;
+
+/// The small line naming what a tile shows.
 Widget _tileLabel(BuildContext context, String text, {Color? color}) => Text(
   text,
   maxLines: 2,
   overflow: TextOverflow.ellipsis,
-  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-    fontSize: 13,
-    color: color ?? Theme.of(context).colorScheme.onSurfaceVariant,
-  ),
+  style: _TileLook.of(context).label(color ?? _tileMuted(context)),
 );
 
-/// A tile's big figure.
-Widget _tileValue(BuildContext context, String text, {double size = 28}) =>
-    FittedBox(
-      fit: BoxFit.scaleDown,
-      alignment: AlignmentDirectional.centerStart,
-      child: Text(
-        text,
-        style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-          fontSize: size,
-          height: 1.2,
-          fontWeight: FontWeight.w800,
-          letterSpacing: -0.4,
-          color: Theme.of(context).colorScheme.onSurface,
-          fontFeatures: _tabular,
-        ),
-      ),
-    );
+/// A figure that counts its way to a new value: the number and how it is
+/// written.
+typedef _Count = ({double value, String Function(double value) format});
+
+/// A tile's big figure. In the Material designs, a figure with a [count]
+/// counts its way to a new value after a sync, as the old summary's did.
+Widget _tileValue(
+  BuildContext context,
+  String text, {
+  double size = 28,
+  _Count? count,
+  Color? color,
+}) {
+  final look = _TileLook.of(context);
+  final style = look.value(color ?? _tileText(context), size: size);
+  return FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: AlignmentDirectional.centerStart,
+    child: count == null || look.glass
+        ? Text(text, style: style)
+        : TweenAnimationBuilder<double>(
+            tween: Tween(end: count.value),
+            duration: _motion(context, const Duration(milliseconds: 700)),
+            curve: look.expressive
+                ? Easing.emphasizedDecelerate
+                : Curves.easeOutCubic,
+            builder: (context, shown, _) => Text(
+              shown == count.value ? text : count.format(shown),
+              style: style,
+            ),
+          ),
+  );
+}
 
 Widget _tileCaption(BuildContext context, String text) => Text(
   text,
   maxLines: 2,
   overflow: TextOverflow.ellipsis,
-  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-    fontSize: 12,
-    color: Theme.of(context).colorScheme.onSurfaceVariant,
-  ),
+  style: _TileLook.of(context).caption(_tileMuted(context)),
 );
 
 /// The heading of a large tile: what it shows and its figure, a note at the
@@ -498,6 +517,7 @@ Widget _largeHeading(
   String label,
   String value, {
   String? note,
+  _Count? count,
 }) => Row(
   crossAxisAlignment: CrossAxisAlignment.end,
   children: [
@@ -507,7 +527,7 @@ Widget _largeHeading(
         children: [
           _tileLabel(context, label),
           const SizedBox(height: 4),
-          _tileValue(context, value),
+          _tileValue(context, value, count: count),
         ],
       ),
     ),
@@ -517,6 +537,253 @@ Widget _largeHeading(
     ],
   ],
 );
+
+/// A small tile: what it shows, its figure with [trailing] beside it, and
+/// a line under it.
+class _SmallTile extends StatelessWidget {
+  const _SmallTile({
+    required this.label,
+    required this.value,
+    this.trailing,
+    this.below,
+    this.caption,
+    this.mark,
+    this.tone,
+    this.count,
+    this.onTap,
+  });
+
+  final String label;
+  final String value;
+  final _Count? count;
+  final Widget? trailing;
+  final Widget? below;
+  final String? caption;
+
+  /// The profile it is of, in the view together.
+  final String? mark;
+  final _TileTone? tone;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = _TileLook.of(context);
+    final colors = look.colors;
+    final text = tone?.text ?? colors.onSurface;
+    final muted = tone?.muted ?? colors.onSurfaceVariant;
+    final labelText = Text(
+      label,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: look.label(muted),
+    );
+    return look.card(
+      tone: tone,
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (mark != null) _MarkedTitle(labelText, mark) else labelText,
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: _tileValue(context, value, count: count, color: text),
+              ),
+              if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+            ],
+          ),
+          if (below != null) ...[const SizedBox(height: 6), below!],
+          if (caption != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              caption!,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: look.caption(muted),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// How the grades spread, from the lowest to the highest: a bar of each
+/// grade's colour, as long as there are of it.
+class _GradeSpread extends StatelessWidget {
+  const _GradeSpread(this.grades, {required this.settings});
+  final List<Grade> grades;
+  final GradeAverageSettings settings;
+
+  @override
+  Widget build(BuildContext context) {
+    final counts = <int, int>{};
+    for (final grade in grades) {
+      final value = settings.valueOf(grade.value);
+      if (value == null) continue;
+      final whole = value.round().clamp(1, 6);
+      counts[whole] = (counts[whole] ?? 0) + 1;
+    }
+    if (counts.isEmpty) return const SizedBox.shrink();
+    final look = _TileLook.of(context);
+    final brightness = Theme.of(context).brightness;
+    final values = counts.keys.toList()..sort();
+    return ExcludeSemantics(
+      child: SizedBox(
+        height: look.bar,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (index, value) in values.indexed) ...[
+              if (index > 0) SizedBox(width: look.expressive ? 3 : 2),
+              Expanded(
+                flex: counts[value]!,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: SubjectColors.grade(
+                      value.toDouble(),
+                      brightness,
+                    ).accent,
+                    borderRadius: BorderRadius.circular(look.barRadius),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A ring filled as far as [value], from 0 to 1, in the colour of how good
+/// that is.
+class _TileRing extends StatelessWidget {
+  const _TileRing(this.value);
+  final double value;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = _TileLook.of(context);
+    final color = look.status(value);
+    if (look.glass) {
+      return ExcludeSemantics(
+        child: SizedBox.square(
+          dimension: 34,
+          child: CircularProgressIndicator(
+            value: value.clamp(0.0, 1.0),
+            strokeWidth: 5,
+            strokeCap: StrokeCap.round,
+            color: color,
+            backgroundColor: color.withValues(alpha: 0.18),
+          ),
+        ),
+      );
+    }
+    // Material 3's ring of 2024: rounded ends, a gap before its track.
+    return ExcludeSemantics(
+      child: SizedBox.square(
+        dimension: 36,
+        child: CustomPaint(
+          painter: _RingPainter(
+            value: value.clamp(0.0, 1.0),
+            width: look.expressive ? 5 : 4,
+            color: color,
+            track: _tileText(context).withValues(alpha: 0.14),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A ring as Material 3 draws it since 2024: the filled part from the top
+/// with rounded ends, and the track after a gap.
+class _RingPainter extends CustomPainter {
+  const _RingPainter({
+    required this.value,
+    required this.width,
+    required this.color,
+    required this.track,
+  });
+
+  final double value;
+  final double width;
+  final Color color;
+  final Color track;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = (Offset.zero & size).deflate(width / 2);
+    final radius = rect.width / 2;
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = width
+      ..strokeCap = StrokeCap.round;
+    // The gap between the two, as an angle, beside the round ends.
+    final gap = value <= 0 || value >= 1 ? 0.0 : (4 + width) / radius;
+    const start = -math.pi / 2;
+    final sweep = 2 * math.pi * value;
+    final rest = 2 * math.pi - sweep - 2 * gap;
+    if (rest > 0) {
+      canvas.drawArc(
+        rect,
+        start + sweep + gap,
+        rest,
+        false,
+        paint..color = track,
+      );
+    }
+    if (sweep > 0) {
+      canvas.drawArc(rect, start, sweep, false, paint..color = color);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter oldDelegate) =>
+      oldDelegate.value != value ||
+      oldDelegate.width != width ||
+      oldDelegate.color != color ||
+      oldDelegate.track != track;
+}
+
+/// Who the unread messages are from, their initials overlapping.
+class _TileAvatars extends StatelessWidget {
+  const _TileAvatars(this.senders);
+  final Iterable<String> senders;
+
+  @override
+  Widget build(BuildContext context) {
+    final list = senders.toList();
+    const size = 30.0;
+    const step = 20.0;
+    final edge = _TileInk.of(context)?.background ?? _glassCardColor(context);
+    return ExcludeSemantics(
+      child: SizedBox(
+        width: size + step * (list.length - 1),
+        height: size,
+        child: Stack(
+          children: [
+            for (final (index, sender) in list.indexed)
+              PositionedDirectional(
+                start: step * index,
+                child: Container(
+                  width: size,
+                  height: size,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: edge, width: 2),
+                  ),
+                  child: _SenderAvatar(sender, radius: size / 2 - 2),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 class _GradesTodayTile extends StatelessWidget {
   const _GradesTodayTile(
@@ -531,6 +798,7 @@ class _GradesTodayTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tone = _TileLook.of(context).toneOf(context, TodayTile.grades);
     final value = facts.average == null
         ? '–'
         : _decimal(context, facts.average!);
@@ -538,13 +806,19 @@ class _GradesTodayTile extends StatelessWidget {
         ? null
         : _plural(context, facts.grades.length, 'grades');
     final label = context.tr('averageGrade');
+    final average = facts.average;
+    final _Count? counting = average == null
+        ? null
+        : (value: average, format: (shown) => _decimal(context, shown));
     switch (size) {
       case TileSize.small:
-        return _GlassTile(
+        return _SmallTile(
           label: label,
           value: value,
-          below: _GlassGradeSpread(facts.grades, settings: facts.settings),
+          count: counting,
+          below: _GradeSpread(facts.grades, settings: facts.settings),
           caption: count,
+          tone: tone,
           onTap: onTap,
         );
       case TileSize.wide:
@@ -556,15 +830,16 @@ class _GradesTodayTile extends StatelessWidget {
             : [subjects[0], subjects[1], subjects.last];
         return _split(
           size,
+          tone: tone,
           onTap: onTap,
           first: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _tileLabel(context, label),
               const SizedBox(height: 6),
-              _tileValue(context, value),
+              _tileValue(context, value, count: counting),
               const SizedBox(height: 6),
-              _GlassGradeSpread(facts.grades, settings: facts.settings),
+              _GradeSpread(facts.grades, settings: facts.settings),
             ],
           ),
           second: shown.isEmpty
@@ -581,11 +856,18 @@ class _GradesTodayTile extends StatelessWidget {
         );
       case TileSize.large:
         return _TileCard(
+          tone: tone,
           onTap: onTap,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _largeHeading(context, label, value, note: count),
+              _largeHeading(
+                context,
+                label,
+                value,
+                note: count,
+                count: counting,
+              ),
               const SizedBox(height: 10),
               if (facts.subjects.isEmpty)
                 _tileCaption(context, context.tr('tileNoGrades'))
@@ -610,8 +892,9 @@ class _SubjectLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final style = theme.textTheme.bodyMedium?.copyWith(fontSize: 13);
+    final look = _TileLook.of(context);
+    final ink = _TileInk.of(context);
+    final style = look.line(color: ink?.text);
     final figure = Text(
       _decimal(context, average),
       style: style?.copyWith(
@@ -634,7 +917,11 @@ class _SubjectLine extends StatelessWidget {
         ],
       );
     }
-    final color = SubjectColors.grade(average, theme.brightness).accent;
+    // On a tile of its own colour, the bars in it; else each in the colour
+    // of its average, as the grades have them.
+    final color =
+        ink?.accent ??
+        SubjectColors.grade(average, look.theme.brightness).accent;
     return Row(
       children: [
         SizedBox(width: 96, child: name),
@@ -642,14 +929,13 @@ class _SubjectLine extends StatelessWidget {
         Expanded(
           child: ExcludeSemantics(
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(3),
+              borderRadius: BorderRadius.circular(look.barRadius),
               child: LinearProgressIndicator(
                 value: (average / 6).clamp(0.0, 1.0),
-                minHeight: 6,
+                minHeight: look.bar,
                 color: color,
-                backgroundColor: theme.colorScheme.onSurface.withValues(
-                  alpha: 0.08,
-                ),
+                backgroundColor: _tileText(context)
+                    .withValues(alpha: look.glass ? 0.08 : 0.12),
               ),
             ),
           ),
@@ -680,18 +966,25 @@ class _AttendanceTodayTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final look = _TileLook.of(context);
+    final tone = look.toneOf(context, TodayTile.attendance);
     final presence = facts.presence;
     final value = presence == null ? '–' : _percent(context, presence * 100);
+    final _Count? counting = presence == null
+        ? null
+        : (value: presence * 100, format: (shown) => _percent(context, shown));
     final note = facts.toExcuse == 0
         ? null
         : '${context.tr('todayToExcuse')}: ${facts.toExcuse}';
     switch (size) {
       case TileSize.small:
-        return _GlassTile(
+        return _SmallTile(
           label: context.tr('attendanceRate'),
           value: value,
-          trailing: presence == null ? null : _GlassRing(presence),
+          count: counting,
+          trailing: presence == null ? null : _TileRing(presence),
           caption: note,
+          tone: tone,
           onTap: onTap,
         );
       case TileSize.wide:
@@ -699,6 +992,7 @@ class _AttendanceTodayTile extends StatelessWidget {
         final days = facts.absenceDays.take(2).toList();
         return _split(
           size,
+          tone: tone,
           onTap: onTap,
           first: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -707,10 +1001,10 @@ class _AttendanceTodayTile extends StatelessWidget {
               const SizedBox(height: 6),
               Row(
                 children: [
-                  Flexible(child: _tileValue(context, value)),
+                  Flexible(child: _tileValue(context, value, count: counting)),
                   if (presence != null) ...[
                     const SizedBox(width: 8),
-                    _GlassRing(presence),
+                    _TileRing(presence),
                   ],
                 ],
               ),
@@ -720,38 +1014,38 @@ class _AttendanceTodayTile extends StatelessWidget {
               ],
             ],
           ),
-          second: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                context.tr('tileLastAbsences'),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+          second: Builder(
+            builder: (context) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  context.tr('tileLastAbsences'),
+                  style: look
+                      .caption(_tileMuted(context))
+                      ?.copyWith(fontWeight: FontWeight.w600),
                 ),
-              ),
-              const SizedBox(height: 7),
-              if (days.isEmpty)
-                _tileCaption(context, context.tr('tileNoAbsences'))
-              else
-                for (final (index, day) in days.indexed) ...[
-                  if (index > 0) const SizedBox(height: 7),
-                  Text(
-                    '${_shortWeekday(context, day.day)} '
-                    '${_shortDate(context, day.day)} · '
-                    '${day.records.length == 1 ? day.records.first.subject : _lessonCount(context, day.records.length)}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodyMedium
-                        ?.copyWith(fontSize: 13),
-                  ),
-                ],
-            ],
+                const SizedBox(height: 7),
+                if (days.isEmpty)
+                  _tileCaption(context, context.tr('tileNoAbsences'))
+                else
+                  for (final (index, day) in days.indexed) ...[
+                    if (index > 0) const SizedBox(height: 7),
+                    Text(
+                      '${_shortWeekday(context, day.day)} '
+                      '${_shortDate(context, day.day)} · '
+                      '${day.records.length == 1 ? day.records.first.subject : _lessonCount(context, day.records.length)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: look.line(color: _TileInk.of(context)?.text),
+                    ),
+                  ],
+              ],
+            ),
           ),
         );
       case TileSize.large:
         return _TileCard(
+          tone: tone,
           onTap: onTap,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -761,6 +1055,7 @@ class _AttendanceTodayTile extends StatelessWidget {
                 context.tr('attendanceThisWeek'),
                 value,
                 note: note,
+                count: counting,
               ),
               const SizedBox(height: 12),
               _AttendanceWeek(facts),
@@ -780,11 +1075,10 @@ class _AttendanceWeek extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final present = dark ? const Color(0xFF30D158) : const Color(0xFF34C759);
-    final absent = dark ? const Color(0xFFFF453A) : const Color(0xFFFF3B30);
-    final late = dark ? const Color(0xFFFF9F0A) : const Color(0xFFFF9500);
-    final other = theme.colorScheme.onSurface.withValues(alpha: 0.25);
+    final look = _TileLook.of(context);
+    final (:present, :absent, :late) = look.attendance;
+    final other = _tileText(context).withValues(alpha: 0.25);
+    final mutedColor = _tileMuted(context);
     Color colorOf(AttendanceKind kind) => switch (kind) {
       AttendanceKind.present => present,
       AttendanceKind.absent || AttendanceKind.absentExcused => absent,
@@ -796,7 +1090,7 @@ class _AttendanceWeek extends StatelessWidget {
     final muted = theme.textTheme.bodySmall?.copyWith(
       fontSize: 11,
       fontWeight: FontWeight.w700,
-      color: theme.colorScheme.onSurfaceVariant,
+      color: mutedColor,
     );
     Widget dot(Color color, double size) => Container(
       width: size,
@@ -808,13 +1102,7 @@ class _AttendanceWeek extends StatelessWidget {
       children: [
         dot(color, 8),
         const SizedBox(width: 5),
-        Text(
-          context.tr(key),
-          style: theme.textTheme.bodySmall?.copyWith(
-            fontSize: 12,
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
+        Text(context.tr(key), style: look.caption(mutedColor)),
       ],
     );
     return Column(
@@ -896,15 +1184,17 @@ class _MessagesTodayTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final look = _TileLook.of(context);
+    final tone = look.toneOf(context, TodayTile.messages);
     final senders = facts.senders;
     final label = context.tr('messagesUnread');
     final value = '${facts.unreadCount}';
     switch (size) {
       case TileSize.small:
-        return _GlassTile(
+        return _SmallTile(
           label: label,
           value: value,
-          trailing: senders.isEmpty ? null : _GlassAvatars(senders.take(3)),
+          trailing: senders.isEmpty ? null : _TileAvatars(senders.take(3)),
           caption: senders.isEmpty
               ? context.tr('messagesAllRead')
               : senders.length == 1
@@ -913,6 +1203,7 @@ class _MessagesTodayTile extends StatelessWidget {
                   'sender': senders.first,
                   'more': '${senders.length - 1}',
                 }),
+          tone: tone,
           onTap: onTap,
         );
       case TileSize.wide:
@@ -920,6 +1211,7 @@ class _MessagesTodayTile extends StatelessWidget {
         final shown = facts.unread.take(2).toList();
         return _split(
           size,
+          tone: tone,
           onTap: onTap,
           // As wide as its label, which is one long word in some languages
           // and must not break inside it.
@@ -932,77 +1224,107 @@ class _MessagesTodayTile extends StatelessWidget {
               _tileValue(context, value),
             ],
           ),
-          second: shown.isEmpty
-              ? _tileCaption(context, context.tr('messagesAllRead'))
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final (index, message) in shown.indexed) ...[
-                      if (index > 0) const SizedBox(height: 8),
-                      _tileCaption(context, _from(context, message)),
-                      _subject(context, message),
+          second: Builder(
+            builder: (context) => shown.isEmpty
+                ? _tileCaption(context, context.tr('messagesAllRead'))
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final (index, message) in shown.indexed) ...[
+                        if (index > 0) const SizedBox(height: 8),
+                        _tileCaption(context, _from(context, message)),
+                        _subject(context, message),
+                      ],
                     ],
-                  ],
-                ),
+                  ),
+          ),
         );
       case TileSize.large:
         final shown = facts.unread.take(3).toList();
         return _TileCard(
+          tone: tone,
           onTap: onTap,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(child: _tileLabel(context, label)),
-                  Text(
-                    value,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      fontFeatures: _tabular,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              if (shown.isEmpty)
-                _tileCaption(context, context.tr('messagesAllRead'))
-              else
-                for (final (index, message) in shown.indexed) ...[
-                  if (index > 0) const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      _SenderAvatar(message.sender, radius: 16),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _subject(context, message),
-                            _tileCaption(context, _from(context, message)),
-                          ],
+          child: Builder(
+            builder: (context) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: _tileLabel(context, label)),
+                    Text(value, style: _count(context)),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                if (shown.isEmpty)
+                  _tileCaption(context, context.tr('messagesAllRead'))
+                else
+                  for (final (index, message) in shown.indexed) ...[
+                    if (index > 0) const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        _SenderAvatar(message.sender, radius: 16),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _subject(context, message),
+                              _tileCaption(context, _from(context, message)),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                ],
-            ],
+                      ],
+                    ),
+                  ],
+              ],
+            ),
           ),
         );
     }
   }
 
+  /// The count at the end of a large tile's first row.
+  TextStyle? _count(BuildContext context) {
+    final look = _TileLook.of(context);
+    final color = _TileInk.of(context)?.text;
+    return switch (look.look) {
+      _TodayLook.glass => look.theme.textTheme.titleLarge?.copyWith(
+        fontSize: 20,
+        fontWeight: FontWeight.w800,
+        fontFeatures: _tabular,
+      ),
+      _TodayLook.classic => look.theme.textTheme.titleLarge?.copyWith(
+        fontWeight: FontWeight.w700,
+        color: color,
+        fontFeatures: _tabular,
+      ),
+      _TodayLook.expressive => look.emphasized.titleLarge?.copyWith(
+        color: color,
+        fontFeatures: _tabular,
+      ),
+    };
+  }
+
   String _from(BuildContext context, SchoolMessage message) =>
       '${message.sender} · ${_messageTime(context, message.receivedAt, facts.now)}';
 
-  Widget _subject(BuildContext context, SchoolMessage message) => Text(
-    message.subject,
-    maxLines: 1,
-    overflow: TextOverflow.ellipsis,
-    style: Theme.of(context).textTheme.bodyMedium
-        ?.copyWith(fontSize: 14, fontWeight: FontWeight.w600),
-  );
+  Widget _subject(BuildContext context, SchoolMessage message) {
+    final look = _TileLook.of(context);
+    return Text(
+      message.subject,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: look.glass
+          ? look.theme.textTheme.bodyMedium?.copyWith(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            )
+          : look.theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+              color: _TileInk.of(context)?.text,
+            ),
+    );
+  }
 }
 
 /// Today's lucky number, warm. With no number today, as in edit mode, a
@@ -1020,49 +1342,84 @@ class _LuckyTodayTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tone = SubjectColors.tone(46, Theme.of(context).brightness);
-    // Lighter than the tone, as the mockup's warm tile.
-    final background = Color.alphaBlend(
-      tone.background.withValues(alpha: 0.6),
-      _glassCardColor(context),
-    );
+    final look = _TileLook.of(context);
+    final tone = look.toneOf(context, TodayTile.lucky)!;
+    final warm = _luckyScheme(look.theme.brightness);
     final value = number == null ? '–' : '${number!.number}';
     if (size == TileSize.small) {
-      return _GlassTile(
+      return _SmallTile(
         label: context.tr('luckyNumbers'),
         mark: number?.source,
         value: value,
-        trailing: AppIcon(Icons.casino_outlined, size: 28, color: tone.accent),
+        // A die; in the Expressive design on a shape of its own.
+        trailing: look.expressive
+            ? ShapeBadge(
+                shape: ExpressiveShapes.cookie4,
+                size: 40,
+                color: tone.accent,
+                child: AppIcon(Icons.casino_outlined, color: warm.onPrimary),
+              )
+            : AppIcon(Icons.casino_outlined, size: 28, color: tone.accent),
         caption: context.tr(
           number == null ? 'tileLuckyNone' : 'luckyNumberToday',
         ),
-        background: background,
-        foreground: tone.foreground,
+        tone: tone,
         onTap: onTap,
       );
     }
-    final theme = Theme.of(context);
+    final theme = look.theme;
+    final figure = switch (look.look) {
+      _TodayLook.glass => SizedBox(
+        width: 64,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            value,
+            style: theme.textTheme.displaySmall?.copyWith(
+              fontSize: 52,
+              height: 60 / 52,
+              fontWeight: FontWeight.w800,
+              color: tone.text,
+              fontFeatures: _tabular,
+            ),
+          ),
+        ),
+      ),
+      _TodayLook.classic => SizedBox(
+        width: 64,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            value,
+            style: theme.textTheme.displaySmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: tone.text,
+              fontFeatures: _tabular,
+            ),
+          ),
+        ),
+      ),
+      // The number on a sunny shape, as a prize.
+      _TodayLook.expressive => ShapeBadge(
+        key: const ValueKey('today-lucky-shape'),
+        shape: ExpressiveShapes.sunny,
+        size: 72,
+        color: tone.accent,
+        child: Text(
+          value,
+          style: _weighted(
+            look.emphasized.headlineMedium,
+            FontWeight.w700,
+          )?.copyWith(color: warm.onPrimary, fontFeatures: _tabular),
+        ),
+      ),
+    };
     return _TileCard(
-      background: background,
+      tone: tone,
       onTap: onTap,
       child: Row(
         children: [
-          SizedBox(
-            width: 64,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                value,
-                style: theme.textTheme.displaySmall?.copyWith(
-                  fontSize: 52,
-                  height: 60 / 52,
-                  fontWeight: FontWeight.w800,
-                  color: tone.foreground,
-                  fontFeatures: _tabular,
-                ),
-              ),
-            ),
-          ),
+          figure,
           const SizedBox(width: 16),
           Expanded(
             child: Column(
@@ -1071,11 +1428,16 @@ class _LuckyTodayTile extends StatelessWidget {
                 _MarkedTitle(
                   Text(
                     context.tr('luckyNumbers'),
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: tone.foreground,
-                    ),
+                    style: look.glass
+                        ? theme.textTheme.titleSmall?.copyWith(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: tone.text,
+                          )
+                        : (look.expressive
+                                  ? look.emphasized.titleMedium
+                                  : theme.textTheme.titleMedium)
+                              ?.copyWith(color: tone.text),
                   ),
                   number?.source,
                 ),
@@ -1084,11 +1446,13 @@ class _LuckyTodayTile extends StatelessWidget {
                   context.tr(
                     number == null ? 'tileLuckyNone' : 'luckyNumberWide',
                   ),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontSize: 13,
-                    height: 18 / 13,
-                    color: tone.foreground,
-                  ),
+                  style: look.glass
+                      ? theme.textTheme.bodyMedium?.copyWith(
+                          fontSize: 13,
+                          height: 18 / 13,
+                          color: tone.text,
+                        )
+                      : theme.textTheme.bodyMedium?.copyWith(color: tone.text),
                 ),
               ],
             ),

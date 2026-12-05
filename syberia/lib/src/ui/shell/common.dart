@@ -51,9 +51,8 @@ class _SubjectScope extends InheritedWidget {
 }
 
 class _Heading extends StatelessWidget {
-  const _Heading(this.text, {this.onAll});
+  const _Heading(this.text);
   final String text;
-  final VoidCallback? onAll;
   // A step below the cards' own titles, so the content leads.
   @override
   Widget build(BuildContext context) => Row(
@@ -68,21 +67,6 @@ class _Heading extends StatelessWidget {
                     ?.copyWith(fontWeight: FontWeight.w800),
         ),
       ),
-      if (onAll != null)
-        TextButton(
-          onPressed: onAll,
-          style: TextButton.styleFrom(
-            visualDensity: VisualDensity.compact,
-            padding: const EdgeInsetsDirectional.only(start: 10, end: 2),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(context.tr('all')),
-              const AppIcon(Icons.chevron_right_rounded, size: 20),
-            ],
-          ),
-        ),
     ],
   );
 }
@@ -311,14 +295,6 @@ List<Widget> _spaced(Iterable<Widget> items, [double gap = _Space.item]) => [
   for (final (index, item) in items.indexed) ...[
     if (index > 0) SizedBox(height: gap),
     item,
-  ],
-];
-
-/// [items] side by side, sharing the width, [gap] apart.
-List<Widget> _spacedRow(Iterable<Widget> items, [double gap = Space.small]) => [
-  for (final (index, item) in items.indexed) ...[
-    if (index > 0) SizedBox(width: gap),
-    Expanded(child: item),
   ],
 ];
 

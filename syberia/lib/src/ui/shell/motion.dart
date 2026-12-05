@@ -162,29 +162,6 @@ class _RollingTextState extends State<_RollingText>
   }
 }
 
-/// A number that counts its way to a new value instead of jumping, as after
-/// a sync. The first value shows as it is.
-class _CountingText extends StatelessWidget {
-  const _CountingText(this.value, {required this.format, required this.style});
-
-  /// Null shows a dash.
-  final double? value;
-  final String Function(double value) format;
-  final TextStyle? style;
-
-  @override
-  Widget build(BuildContext context) {
-    final target = value;
-    if (target == null) return Text('—', style: style);
-    return TweenAnimationBuilder<double>(
-      tween: Tween(end: target),
-      duration: _motion(context, const Duration(milliseconds: 700)),
-      curve: Curves.easeOutCubic,
-      builder: (context, shown, _) => Text(format(shown), style: style),
-    );
-  }
-}
-
 /// A progress bar that glides to a new value rather than jumping, as the
 /// minutes of a lesson pass.
 class _GlidingProgress extends StatelessWidget {
@@ -194,7 +171,6 @@ class _GlidingProgress extends StatelessWidget {
     required this.color,
     required this.backgroundColor,
     this.radius = 4,
-    super.key,
   });
 
   final double value;

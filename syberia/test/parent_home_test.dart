@@ -140,7 +140,9 @@ void main() {
         tester.getTopLeft(find.byKey(const ValueKey('summary-grades'))).dy,
       ),
     );
-    expect(find.textContaining('Lessons until'), findsOneWidget);
+    // The two lessons of the same subject make one double lesson, the
+    // last of the day: the card says so, and when it ends.
+    expect(find.text('Last lesson today'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
 
     final student = await _app(parent: false);
@@ -148,7 +150,6 @@ void main() {
     for (final key in ['today-to-excuse', 'today-notices', 'today-meetings']) {
       expect(find.byKey(ValueKey(key)), findsNothing, reason: key);
     }
-    expect(find.textContaining('Lessons until'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

@@ -249,9 +249,10 @@ void main() {
         controller.selectTab(0);
         await tester.pumpAndSettle();
       }
-      expect(find.text('Past event'), findsNothing);
-      await tester.scrollUntilVisible(find.text('Future event'), 160);
-      expect(find.text('Future event'), findsOneWidget);
+      // Under its subject, with what it is.
+      expect(find.textContaining('Past event'), findsNothing);
+      await tester.scrollUntilVisible(find.textContaining('Future event'), 160);
+      expect(find.textContaining('Future event'), findsOneWidget);
       expect(find.textContaining('Wywiadówka'), findsOneWidget);
 
       controller.selectTab(1);
@@ -490,10 +491,7 @@ void main() {
 
     expect(find.text('Finished lesson'), findsNothing);
     expect(find.text('Tomorrow lesson'), findsOneWidget);
-    expect(
-      find.textContaining('${tomorrow.day.toString().padLeft(2, '0')}.'),
-      findsWidgets,
-    );
+    expect(find.text('Tomorrow'), findsWidgets);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

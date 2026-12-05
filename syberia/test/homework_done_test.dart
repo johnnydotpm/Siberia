@@ -122,7 +122,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('Today leaves out done homework; the sheet marks it too', (
+  testWidgets('Today strikes done homework through; the sheet marks it too', (
     tester,
   ) async {
     final controller = await _pump(tester, tab: 0);
@@ -130,7 +130,15 @@ void main() {
     expect(find.descendant(of: block, matching: _card('hw1')), findsOneWidget);
     await controller.setHomeworkDone(_maths, true);
     await tester.pumpAndSettle();
-    expect(find.descendant(of: block, matching: _card('hw1')), findsNothing);
+    // Ticked, it stays until its day, struck through, so a tap can take
+    // the tick back.
+    final title = tester.widget<Text>(
+      find.descendant(
+        of: find.descendant(of: block, matching: _card('hw1')),
+        matching: find.text('Zadania 1-5'),
+      ),
+    );
+    expect(title.style?.decoration, TextDecoration.lineThrough);
 
     await tester.tap(_card('hw2'));
     await tester.pumpAndSettle();

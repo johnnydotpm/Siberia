@@ -218,6 +218,7 @@ class _LastSync extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final glass = _TodayLook.of(context) == _TodayLook.glass;
     final color = theme.colorScheme.onSurfaceVariant;
     final last = controller.snapshot.lastSync;
     final error = controller.error;
@@ -239,23 +240,27 @@ class _LastSync extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         onTap: controller.syncing ? null : controller.sync,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AppIcon(
-                calm == null ? Icons.sync_rounded : Icons.cloud_off_rounded,
-                size: 14,
-                color: color,
-              ),
-              const SizedBox(width: 4),
-              Flexible(
-                child: Text(
-                  text,
-                  style: theme.textTheme.bodySmall?.copyWith(color: color),
+          padding: EdgeInsets.symmetric(vertical: glass ? 4 : 0),
+          // Material asks a touch target of 48 points.
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: glass ? 0 : 48),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AppIcon(
+                  calm == null ? Icons.sync_rounded : Icons.cloud_off_rounded,
+                  size: 14,
+                  color: color,
                 ),
-              ),
-            ],
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    text,
+                    style: theme.textTheme.bodySmall?.copyWith(color: color),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

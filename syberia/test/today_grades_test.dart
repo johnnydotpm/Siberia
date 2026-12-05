@@ -127,10 +127,10 @@ void main() {
       ),
     );
 
-    expect(_inCard(find.text('Now')), findsOneWidget);
+    expect(_inCard(find.text('Now · lesson 1 of 2')), findsOneWidget);
     expect(_inCard(find.text('Physics')), findsOneWidget);
     expect(_inCard(find.text('Ends in 35 min')), findsOneWidget);
-    expect(_inCard(find.textContaining('Next · ')), findsOneWidget);
+    expect(_inCard(find.text('Next')), findsOneWidget);
     expect(_inCard(find.textContaining('History')), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -160,7 +160,7 @@ void main() {
 
     expect(_inCard(find.text('Lessons are over for today')), findsOneWidget);
     expect(_inCard(find.text('History')), findsOneWidget);
-    expect(_inCard(find.textContaining('Tomorrow, ')), findsOneWidget);
+    expect(_inCard(find.text('Tomorrow')), findsOneWidget);
     expect(_inCard(find.textContaining('08:00')), findsWidgets);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -208,7 +208,8 @@ void main() {
       expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
     }
     expect(find.text('Essay'), findsOneWidget);
-    expect(find.text('Algebra test'), findsOneWidget);
+    // A test is listed under its subject, with what it is about.
+    expect(find.textContaining('Algebra test'), findsOneWidget);
     // What is new takes the place of the recent grades and the unread
     // messages, which can come back.
     expect(controller.todayLayout.visible, contains(TodayBlock.news));

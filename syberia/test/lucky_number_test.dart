@@ -56,6 +56,14 @@ class _Client extends LibrusClient {
       response;
 }
 
+/// The lucky number on Today: one of the tiles, or in the view together a
+/// card with a number for each profile.
+final _lucky = find.byWidgetPredicate(
+  (widget) =>
+      widget.key is ValueKey<String> &&
+      (widget.key! as ValueKey<String>).value.startsWith('today-lucky-number'),
+);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(
@@ -180,7 +188,7 @@ void main() {
       await controller.bootstrap();
       await tester.pumpWidget(SyberiaApp(controller: controller));
       await tester.pumpAndSettle();
-      final card = find.byKey(const ValueKey('today-lucky-numbers'));
+      final card = _lucky;
       expect(
         find.descendant(of: card, matching: find.text('7')),
         findsOneWidget,
@@ -215,7 +223,7 @@ void main() {
       await controller.bootstrap();
       await tester.pumpWidget(SyberiaApp(controller: controller));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('today-lucky-numbers')), findsNothing);
+      expect(_lucky, findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
       controller.dispose();
     }
@@ -241,7 +249,7 @@ void main() {
     );
     await tester.pumpWidget(SyberiaApp(controller: controller));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('today-lucky-numbers')), findsOneWidget);
+    expect(_lucky, findsOneWidget);
     expect(find.text('Lucky number'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -269,7 +277,7 @@ void main() {
     await controller.openTogether();
     await tester.pumpWidget(SyberiaApp(controller: controller));
     await tester.pumpAndSettle();
-    final card = find.byKey(const ValueKey('today-lucky-numbers'));
+    final card = _lucky;
     expect(find.descendant(of: card, matching: find.text('7')), findsOneWidget);
     expect(
       find.descendant(of: card, matching: find.text('12')),

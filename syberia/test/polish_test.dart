@@ -11,6 +11,8 @@ import 'package:syberia/src/domain/models.dart';
 import 'package:syberia/src/state/app_controller.dart';
 import 'package:syberia/src/ui/glass/glass_platform.dart';
 
+import 'support/now_card.dart';
+
 final _now = DateTime.now();
 final _today = DateTime(_now.year, _now.month, _now.day);
 
@@ -164,7 +166,7 @@ void main() {
         _snapshot(lessons: [_lesson('l1', 'Chemia', inMinutes(18))]),
       );
       final controller = await _pump(tester, repository);
-      final when = find.byKey(const ValueKey('today-now-when'));
+      final when = find.byKey(const ValueKey('today-now-left'));
       expect(
         find.descendant(of: when, matching: find.text('In 18 min')),
         findsOneWidget,
@@ -196,6 +198,7 @@ void main() {
       final repository = _Repository(_snapshot(grades: [_grade('g1', '5')]))
         ..next = _snapshot(grades: [_grade('g1', '5'), _grade('g2', '1')]);
       final controller = await _pump(tester, repository);
+      // The tile's figure: the one of its lines that is a number.
       String shown() => tester
           .widgetList<Text>(
             find.descendant(
@@ -203,8 +206,8 @@ void main() {
               matching: find.byType(Text),
             ),
           )
-          .first
-          .data!;
+          .map((text) => text.data ?? '')
+          .firstWhere((text) => double.tryParse(text) != null);
       expect(shown(), '5');
       await controller.sync();
       await tester.pump();
@@ -227,14 +230,7 @@ void main() {
       final repository = _Repository(_snapshot(lessons: [started(10)]))
         ..next = _snapshot(lessons: [started(30)]);
       final controller = await _pump(tester, repository);
-      double bar() => tester
-          .widget<LinearProgressIndicator>(
-            find.descendant(
-              of: find.byKey(const ValueKey('today-now-progress')),
-              matching: find.byType(LinearProgressIndicator),
-            ),
-          )
-          .value!;
+      double bar() => lessonProgress(tester);
       final before = bar();
       expect(before, closeTo(10 / 45, 0.02));
       await controller.sync();

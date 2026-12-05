@@ -59,9 +59,20 @@ Future<AppController> _pump(
   return controller;
 }
 
-String _countdown(WidgetTester tester) => tester
-    .widget<Text>(find.byKey(const ValueKey('free-days-countdown')))
-    .data!;
+/// The days counted on Today: on the card of the days off or, while they
+/// are under way, on the lesson card in its place.
+String _countdown(WidgetTester tester) {
+  final card = find.byKey(const ValueKey('free-days-countdown'));
+  if (card.evaluate().isNotEmpty) return tester.widget<Text>(card).data!;
+  return tester
+      .widget<Text>(
+        find.descendant(
+          of: find.byKey(const ValueKey('today-holiday-left')),
+          matching: find.byType(Text),
+        ),
+      )
+      .data!;
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

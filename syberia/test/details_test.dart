@@ -78,7 +78,7 @@ List<String> _haptics(WidgetTester tester) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('"Next lesson" stays on one line beside the time', (
+  testWidgets('"First lesson" stays on one line beside the time', (
     tester,
   ) async {
     // A lesson in 17 minutes, which cannot cross midnight.
@@ -105,14 +105,8 @@ void main() {
       width: 600,
     );
     final card = find.byKey(const ValueKey('today-now-card'));
-    final label = find.descendant(
-      of: card,
-      matching: find.text('Следующий урок'),
-    );
-    final time = find.descendant(
-      of: card,
-      matching: find.textContaining('Через'),
-    );
+    final label = find.descendant(of: card, matching: find.text('Первый урок'));
+    final time = find.byKey(const ValueKey('today-now-when'));
     // One line: as tall as the time beside it, in the same style.
     expect(tester.getSize(label).height, tester.getSize(time).height);
     await tester.pumpWidget(const SizedBox.shrink());

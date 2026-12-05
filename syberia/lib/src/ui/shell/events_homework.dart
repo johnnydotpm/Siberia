@@ -820,9 +820,17 @@ void _setHomeworkDone(
 /// fills the circle at once and the work leaves the list a moment later, so
 /// the tick is seen; a second tap meanwhile takes it back.
 class _DoneCheck extends StatefulWidget {
-  const _DoneCheck({required this.done, required this.onChanged, super.key});
+  const _DoneCheck({
+    required this.done,
+    required this.onChanged,
+    this.target = 40,
+    super.key,
+  });
   final bool done;
   final ValueChanged<bool> onChanged;
+
+  /// The side of the square it answers taps in, around its circle.
+  final double target;
 
   /// How long a ticked circle shows before the work is marked.
   static const delay = Duration(milliseconds: 700);
@@ -880,10 +888,10 @@ class _DoneCheckState extends State<_DoneCheck> {
         message: label,
         child: InkResponse(
           onTap: _tap,
-          radius: 20,
-          // A 40-point target around a 24-point circle.
+          radius: widget.target / 2,
+          // A target of its own around a 24-point circle.
           child: SizedBox.square(
-            dimension: 40,
+            dimension: widget.target,
             child: Center(
               child: AnimatedContainer(
                 duration: _motion(context, const Duration(milliseconds: 150)),

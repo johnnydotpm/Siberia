@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:syberia/src/app.dart';
 import 'package:syberia/src/data/app_repository.dart';
@@ -130,16 +129,8 @@ void main() {
     tester,
   ) async {
     await _pump(tester);
-    final now = DateTime.now();
-    final tomorrow = DateTime(now.year, now.month, now.day + 1);
     expect(find.text('Lessons are over for today'), findsOneWidget);
-    expect(
-      find.text(
-        // With the year on 31 December.
-        'Tomorrow, ${DateFormat(tomorrow.year == now.year ? 'dd.MM' : 'dd.MM.yyyy').format(tomorrow)} · first lesson',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('Tomorrow'), findsOneWidget);
     expect(find.text('Chemia'), findsOneWidget);
     expect(find.textContaining('room 101'), findsOneWidget);
     expect(find.text('3 lessons in all · until 11:25'), findsOneWidget);
