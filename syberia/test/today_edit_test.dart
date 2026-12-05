@@ -964,10 +964,13 @@ void main() {
         reason: 'it went left first',
       );
       expect(steps.last.abs(), lessThan(1));
+      // Its speed changes smoothly: the spring pulls hardest as it turns,
+      // some 11 points a frame; a frame standing still on the way would
+      // change it by 20, a jump to the other side by 40.
       for (var i = 1; i < steps.length; i++) {
         expect(
           (steps[i] - steps[i - 1]).abs(),
-          lessThan(10),
+          lessThan(15),
           reason: 'frame $i of $steps',
         );
       }

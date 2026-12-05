@@ -144,8 +144,10 @@ class _TodayEditorState extends State<_TodayEditor> {
   /// While a tile is stretched by its corner.
   _Stretch? _stretch;
 
-  /// Places swapped a moment ago settle before the next swap.
-  final _sinceSwap = Stopwatch();
+  /// When places last swapped, by the clock of the frames, which runs
+  /// with the drag's: places swapped a moment ago settle before the next
+  /// swap.
+  Duration? _swappedAt;
 
   /// The rows shown while a tile is carried: one below it from the start,
   /// one more each time it comes to the middle of the last, up to
@@ -253,9 +255,7 @@ class _TodayEditorState extends State<_TodayEditor> {
     List<TilePlace<TodayTile>>? places,
   }) {
     // A new carry waits on no swap of the last one.
-    _sinceSwap
-      ..stop()
-      ..reset();
+    _swappedAt = null;
     if (_landing != null) _landingPortal.hide();
     setState(() {
       _landing = null;
@@ -275,12 +275,12 @@ class _TodayEditorState extends State<_TodayEditor> {
   }
 
   bool _swapNow() {
-    if (_sinceSwap.isRunning && _sinceSwap.elapsedMilliseconds < 90) {
+    final now = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+    final last = _swappedAt;
+    if (last != null && now - last < const Duration(milliseconds: 90)) {
       return false;
     }
-    _sinceSwap
-      ..reset()
-      ..start();
+    _swappedAt = now;
     return true;
   }
 
@@ -1359,35 +1359,65 @@ class _FlipState extends State<_Flip> with TickerProviderStateMixin {
   static const _rest = Tolerance(distance: 0.1, velocity: 1);
 
   /// How far it still stands off its place, across and down.
-  late final _dx = AnimationController.unbounded(vsync: this);
-  late final _dy = AnimationController.unbounded(vsync: this);
+  final _dx = ValueNotifier(0.0);
+  final _dy = ValueNotifier(0.0);
+
+  /// The springs back to its place, across and down, and when they set
+  /// off by the clock of the frames.
+  Simulation? _x;
+  Simulation? _y;
+  Duration _from = Duration.zero;
+
+  /// One ticker for the whole way, never started again on the way: a
+  /// ticker started again stands still for its first frame, which would
+  /// show as a jolt when the way changes.
+  late final _ticker = createTicker((_) => _step());
+
+  double _since(Duration now) => (now - _from).inMicroseconds / 1e6;
+
+  void _step() {
+    final t = _since(SchedulerBinding.instance.currentFrameTimeStamp);
+    double at(Simulation? spring) =>
+        spring == null || spring.isDone(t) ? 0 : spring.x(t);
+    _dx.value = at(_x);
+    _dy.value = at(_y);
+    if (_x?.isDone(t) ?? false) _x = null;
+    if (_y?.isDone(t) ?? false) _y = null;
+    if (_x == null && _y == null) _ticker.stop();
+  }
 
   @override
   void dispose() {
+    _ticker.dispose();
     _dx.dispose();
     _dy.dispose();
     super.dispose();
   }
 
-  void _moved(Offset by) {
+  /// [by] further off its place, as of the frame of [now], springing back
+  /// with the speed it had: a tile whose way changes as it moves turns
+  /// without a jolt.
+  void _moved(Offset by, Duration now) {
     if (!mounted) return;
-    _away(_dx, by.dx);
-    _away(_dy, by.dy);
-  }
-
-  /// [axis] [by] further off its place, springing back with the speed it
-  /// had: a tile whose way changes as it moves turns without a jolt.
-  void _away(AnimationController axis, double by) {
-    if (by.abs() < 0.01) return;
-    axis.animateWith(
-      SpringSimulation(
-        _flowSpring,
-        axis.value + by,
-        0,
-        axis.velocity,
-        tolerance: _rest,
-      ),
-    );
+    final t = _since(now);
+    Simulation? away(Simulation? spring, double value, double by) =>
+        spring == null && by.abs() < 0.01
+        ? null
+        : SpringSimulation(
+            _flowSpring,
+            value + by,
+            0,
+            spring?.dx(t) ?? 0,
+            tolerance: _rest,
+          );
+    _x = away(_x, _dx.value, by.dx);
+    _y = away(_y, _dy.value, by.dy);
+    // Where it stands as of that frame, at once: it is touched and looked
+    // at between frames too.
+    _dx.value = _x?.x(0) ?? 0;
+    _dy.value = _y?.x(0) ?? 0;
+    _from = now;
+    if (!_ticker.isActive) _ticker.start();
   }
 
   @override
@@ -1417,10 +1447,10 @@ class _FlipBox extends SingleChildRenderObjectWidget {
   });
 
   final GlobalKey area;
-  final Animation<double> dx;
-  final Animation<double> dy;
+  final ValueListenable<double> dx;
+  final ValueListenable<double> dy;
   final bool calm;
-  final ValueChanged<Offset> onMoved;
+  final void Function(Offset by, Duration frame) onMoved;
 
   @override
   _RenderFlip createRenderObject(BuildContext context) =>
@@ -1445,9 +1475,9 @@ class _RenderFlip extends RenderProxyBox {
 
   GlobalKey area;
   bool calm;
-  ValueChanged<Offset> onMoved;
-  final Animation<double> dx;
-  final Animation<double> dy;
+  void Function(Offset by, Duration frame) onMoved;
+  final ValueListenable<double> dx;
+  final ValueListenable<double> dy;
 
   /// Where it was laid out in [area] when last painted.
   Offset? _last;
@@ -1496,9 +1526,9 @@ class _RenderFlip extends RenderProxyBox {
       if (last != null && !calm && (last - now).distance >= 0.5) {
         final by = last - now;
         _pending += by;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
+        WidgetsBinding.instance.addPostFrameCallback((frame) {
           _pending -= by;
-          if (attached) onMoved(by);
+          if (attached) onMoved(by, frame);
         });
       }
     }
