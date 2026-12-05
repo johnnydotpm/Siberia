@@ -84,6 +84,7 @@ import 'subject_colors.dart';
 part 'shell/common.dart';
 part 'shell/today.dart';
 part 'shell/today_now.dart';
+part 'shell/today_content.dart';
 part 'shell/today_blocks.dart';
 part 'shell/today_summary.dart';
 part 'shell/today_layout_sheet.dart';

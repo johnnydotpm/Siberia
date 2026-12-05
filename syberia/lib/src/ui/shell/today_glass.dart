@@ -184,17 +184,12 @@ class _GlassNowCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final state = _todayNow(controller, now);
-    final featured = state.featured;
-    final holiday = _glassHoliday(controller.snapshot.freeDays, now);
-    if (holiday != null && !state.hadToday) {
-      return _GlassHolidayCard(
-        controller: controller,
-        day: holiday,
-        next: featured,
-        now: now,
-      );
+    final content = _NowContent.of(context, controller, now);
+    final holiday = content.holiday;
+    if (holiday != null) {
+      return _GlassHolidayCard(controller: controller, content: holiday);
     }
+    final featured = content.featured;
     if (featured == null) {
       return _InfoCard(
         key: const ValueKey('today-now-card'),
@@ -205,76 +200,16 @@ class _GlassNowCard extends StatelessWidget {
     }
     final lesson = featured.lesson;
     final palette = _palette(context, lesson.subject);
-    final current = state.current;
-    final laterToday = state.laterToday;
     String subjectOf(_LessonBlock block) =>
         _SubjectScope.of(context, block.lesson.subject);
-
-    // The line at the top and the time on its right.
-    final String label;
-    final String when;
-    // The line under the segments: the countdown and when the day ends.
-    String? left;
-    String? right;
-    // What comes after, on the pill at the bottom.
-    _LessonBlock? after;
-    switch (state.kind) {
-      case TodayNowKind.lesson:
-        final before = state.today
-            .takeWhile((block) => block != current)
-            .fold(0, (sum, block) => sum + block.count);
-        final all = state.today.fold(0, (sum, block) => sum + block.count);
-        label =
-            '${context.tr('nowLesson')} · '
-            '${context.trArgs('todayLessonOf', {'number': '${before + 1}', 'count': '$all'})}';
-        when = '${_time(lesson.start)} – ${_time(lesson.end)}';
-        left = context.trArgs('lessonEndsIn', {
-          'minutes': '${state.minutesLeft}',
-        });
-        after = laterToday.firstOrNull;
-        right = after == null
-            ? context.tr('todayLastLesson')
-            : context.trArgs('todayLessonsUntil', {
-                'time': _time(state.today.last.lesson.end),
-              });
-      case TodayNowKind.between:
-        label = context.tr('todayBreak');
-        when = context.trArgs('todayBreakUntil', {'time': _time(lesson.start)});
-        left = context.trArgs('lessonStartsIn', {
-          'minutes': '${state.minutesTo}',
-        });
-        right = context.trArgs('todayLessonsUntil', {
-          'time': _time(state.today.last.lesson.end),
-        });
-        after = laterToday.skip(1).firstOrNull;
-      case TodayNowKind.beforeLessons:
-        label = context.tr('todayFirstLesson');
-        when = '${_time(lesson.start)} – ${_time(lesson.end)}';
-        left = state.minutesTo <= 60
-            ? context.trArgs('lessonStartsIn', {
-                'minutes': '${state.minutesTo}',
-              })
-            : context.trArgs('lessonStartsAt', {'time': _time(lesson.start)});
-        right = _dayLessons(context, state.today);
-      case TodayNowKind.nextDay || TodayNowKind.none:
-        label = context.tr(state.hadToday ? 'todayDone' : 'todayNoLessons');
-        final day = DateTime(
-          lesson.start.year,
-          lesson.start.month,
-          lesson.start.day,
-        );
-        when = calendarDaysBetween(now, day) == 1
-            ? context.tr('widgetTomorrow')
-            : '${_shortWeekday(context, day)}, ${_shortDate(context, day)}';
-        right = _dayLessons(context, state.featuredDay);
-    }
-    final dayAhead = state.kind == TodayNowKind.nextDay;
-    final timeline = dayAhead ? state.featuredDay : state.today;
+    final label = content.label;
+    final when = content.when;
+    final left = content.left;
+    final right = content.right;
+    final after = content.after;
+    final timeline = content.timeline;
     final muted = palette.foreground.withValues(alpha: 0.74);
-    final details = [
-      if (dayAhead) '${_time(lesson.start)}–${_time(lesson.end)}',
-      _blockDetails(context, featured),
-    ].where((value) => value.isNotEmpty).join(' · ');
+    final details = content.details;
 
     return _GlassTintedCard(
       key: const ValueKey('today-now-card'),
@@ -332,8 +267,8 @@ class _GlassNowCard extends StatelessWidget {
             key: const ValueKey('today-now-day'),
             blocks: timeline,
             now: now,
-            current: current,
-            progress: state.progress,
+            current: content.current,
+            progress: content.progress,
             foreground: palette.foreground,
           ),
         ],
@@ -351,13 +286,9 @@ class _GlassNowCard extends StatelessWidget {
           _GlassNextPill(
             label: context.tr('todayNext'),
             subject: subjectOf(after),
-            details: [
-              _time(after.lesson.start),
-              if (after.lesson.room.isNotEmpty)
-                _room(context, after.lesson.room),
-            ].join(' · '),
+            details: _NowContent.afterDetails(context, after),
             dot: _palette(context, after.lesson.subject).accent,
-            onTap: () => controller.openTimetableDay(after!.lesson.start),
+            onTap: () => controller.openTimetableDay(after.lesson.start),
           ),
         ],
       ],
@@ -371,18 +302,6 @@ class _GlassNowCard extends StatelessWidget {
     _SubjectScope.colorsOf(context).indexOf(subject),
     Theme.of(context).brightness,
   );
-
-  /// "6 lessons in all · until 13:20".
-  static String? _dayLessons(BuildContext context, List<_LessonBlock> day) =>
-      day.isEmpty
-      ? null
-      : context.trArgs('todayDayLessons', {
-          'lessons': _lessonCount(
-            context,
-            day.fold(0, (sum, block) => sum + block.count),
-          ),
-          'time': _time(day.last.lesson.end),
-        });
 }
 
 /// The school's or the class's days off under way today, if any.
@@ -683,58 +602,40 @@ class _GlassNextPill extends StatelessWidget {
 /// The days off under way, in place of the lesson card: how many are left,
 /// how far along they are, and the first lesson after them.
 class _GlassHolidayCard extends StatelessWidget {
-  const _GlassHolidayCard({
-    required this.controller,
-    required this.day,
-    required this.next,
-    required this.now,
-  });
+  const _GlassHolidayCard({required this.controller, required this.content});
 
   final AppController controller;
-  final FreeDay day;
-  final _LessonBlock? next;
-  final DateTime now;
+  final _HolidayContent content;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final school = day.kind == FreeDayKind.school;
-    // Warm for holidays, as the calendar has them.
-    final tone = SubjectColors.tone(school ? 46 : 172, theme.brightness);
+    final tone = content.tone(theme.brightness);
     final muted = tone.foreground.withValues(alpha: 0.74);
-    final today = DateTime(now.year, now.month, now.day);
-    final length = calendarDaysBetween(day.from, day.to) + 1;
-    final passed = calendarDaysBetween(day.from, today) + 1;
-    final name = day.name.isEmpty
-        ? context.tr(school ? 'freeDaySchool' : 'freeDayClass')
-        : _capitalize(day.name);
-    final dates = _sameDay(day.from, day.to)
-        ? _shortDate(context, day.from)
-        : '${_shortDate(context, day.from)} – ${_shortDate(context, day.to)}';
-    final after = next;
+    final after = content.next;
     return _GlassTintedCard(
       key: const ValueKey('today-now-card'),
       background: tone.background,
       children: [
         _GlassCardTop(
-          label: name,
-          when: dates,
+          label: content.name,
+          when: content.dates,
           accent: tone.accent,
           muted: muted,
         ),
         const SizedBox(height: 8),
         _WholeWords(
-          _freeDaysCountdown(context, day, now),
+          content.countdown,
           key: const ValueKey('today-holiday-left'),
           style: _glassTitleStyle(context, tone.foreground),
         ),
-        if (length > 1) ...[
+        if (content.length > 1) ...[
           const SizedBox(height: 16),
           ExcludeSemantics(
             child: ClipRRect(
               borderRadius: BorderRadius.circular(4),
               child: LinearProgressIndicator(
-                value: (passed / length).clamp(0.0, 1.0),
+                value: content.fraction,
                 minHeight: 8,
                 color: tone.accent,
                 backgroundColor: tone.foreground.withValues(alpha: 0.14),
@@ -744,10 +645,7 @@ class _GlassHolidayCard extends StatelessWidget {
           const SizedBox(height: 8),
           _GlassCardBottom(
             left: null,
-            right: context.trArgs('freeDaysDayOf', {
-              'day': '${passed.clamp(1, length)}',
-              'days': '$length',
-            }),
+            right: content.dayOf(context),
             accent: tone.accent,
             muted: muted,
           ),
@@ -757,9 +655,7 @@ class _GlassHolidayCard extends StatelessWidget {
           _GlassNextPill(
             label: context.tr('todayNext'),
             subject: _SubjectScope.of(context, after.lesson.subject),
-            details:
-                '${_shortWeekday(context, after.lesson.start)}, '
-                '${_time(after.lesson.start)}',
+            details: content.nextDetails,
             dot: SubjectColors.colors(
               _SubjectScope.colorsOf(context).indexOf(after.lesson.subject),
               theme.brightness,
