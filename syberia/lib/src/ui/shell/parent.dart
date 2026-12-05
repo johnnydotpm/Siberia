@@ -289,19 +289,21 @@ class _ParentDashboard extends StatelessWidget {
                           );
                         },
                       ),
-                      const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                        key: ValueKey('parent-absences-${profile.id}'),
-                        onPressed: () => _showAbsenceRequests(
-                          context,
-                          controller,
-                          profileId: profile.id,
+                      if (profile.supportsAbsenceRequests) ...[
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          key: ValueKey('parent-absences-${profile.id}'),
+                          onPressed: () => _showAbsenceRequests(
+                            context,
+                            controller,
+                            profileId: profile.id,
+                          ),
+                          icon: const Icon(Icons.fact_check_outlined),
+                          label: Text(
+                            '${context.tr('doJustify')} · ${unexcusedAbsences(data.attendance).length}',
+                          ),
                         ),
-                        icon: const Icon(Icons.fact_check_outlined),
-                        label: Text(
-                          '${context.tr('doJustify')} · ${unexcusedAbsences(data.attendance).length}',
-                        ),
-                      ),
+                      ],
                     ],
                   ),
                 ),
@@ -348,7 +350,7 @@ class _AbsenceSheetState extends State<_AbsenceSheet> {
   bool busy = false, loading = true;
   String? error;
   List<SchoolProfile> get profiles => widget.controller.profiles
-      .where((profile) => profile.role == ProfileRole.parent)
+      .where((profile) => profile.supportsAbsenceRequests)
       .toList();
   SchoolProfile? get profile => widget.controller.profileOf(profileId);
   @override

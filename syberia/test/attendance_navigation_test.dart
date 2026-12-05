@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:syberia/src/app.dart';
 import 'package:syberia/src/data/app_repository.dart';
 import 'package:syberia/src/domain/models.dart';
+import 'package:syberia/src/domain/profiles.dart';
 import 'package:syberia/src/state/app_controller.dart';
 
 AttendanceRecord _record(String id, DateTime date, AttendanceKind kind) =>
@@ -22,6 +23,9 @@ Future<AppController> _pump(
   WidgetTester tester, {
   Locale? locale,
   List<AttendanceRecord>? attendance,
+  List<Grade> grades = const [],
+  SchoolProfile? profile,
+  Map<String, Object?> providerData = const {},
 }) async {
   // Tall enough for the whole attendance page, narrow enough for the bar.
   tester.view.physicalSize = const Size(800, 2400);
@@ -39,7 +43,7 @@ Future<AppController> _pump(
           provider: 'Librus Synergia',
         ),
         lessons: const [],
-        grades: const [],
+        grades: grades,
         events: const [],
         messages: const [],
         attendance:
@@ -51,7 +55,10 @@ Future<AppController> _pump(
         announcements: const [],
         notices: const [],
         lastSync: now,
+        attendanceComplete: profile?.providerId != 'prymus',
+        providerData: providerData,
       ),
+      activeProfile: profile,
     ),
     updatesEnabled: false,
   );
@@ -79,6 +86,113 @@ void main() {
   setUp(
     () => SharedPreferences.setMockInitialValues({'app_design_v1': 'classic'}),
   );
+
+  testWidgets('Prymus displays official percentages with zero absence rows', (
+    tester,
+  ) async {
+    final controller = await _pump(
+      tester,
+      locale: const Locale('en'),
+      attendance: const [],
+      profile: const SchoolProfile(
+        id: 'test',
+        account: 'fixture',
+        synergiaLogin: null,
+        name: 'Test',
+        providerId: 'prymus',
+      ),
+      providerData: const {
+        'attendance': {
+          'metadata': {
+            'schoolYear': '2026/2027',
+            'term': 'I',
+            'percentages': [
+              {'schoolYear': '2025/2026', 'term': 'I', 'month': '77'},
+              {
+                'schoolYear': '2026/2027',
+                'term': 'I',
+                'month': '95.25',
+                'termPresence': '0',
+              },
+            ],
+          },
+        },
+      },
+    );
+    controller.selectTab(6);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('prymus-attendance-percentages')),
+      findsOneWidget,
+    );
+    expect(find.text('95.3%'), findsOneWidget);
+    expect(find.text('0.0%'), findsOneWidget);
+    expect(find.text('77%'), findsNothing);
+    expect(find.text('Full year'), findsOneWidget); // Period selector only.
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('Prymus distinguishes school averages from unassigned grades', (
+    tester,
+  ) async {
+    final controller = await _pump(
+      tester,
+      locale: const Locale('en'),
+      profile: const SchoolProfile(
+        id: 'test',
+        account: 'fixture',
+        synergiaLogin: null,
+        name: 'Test',
+        providerId: 'prymus',
+      ),
+      grades: [
+        Grade(
+          id: 'unassigned',
+          subject: 'Mathematics',
+          value: '5',
+          description: '',
+          date: DateTime(2026, 11),
+          weight: 1,
+          semester: 0,
+        ),
+      ],
+      providerData: const {
+        'grades': {
+          'metadata': {
+            'averages': [
+              {
+                'subject': null,
+                'term': 'I',
+                'type': 'S',
+                'classMark': 0,
+                'value': '4.20',
+              },
+              {
+                'subject': null,
+                'term': 'I',
+                'type': 'S',
+                'classMark': 1,
+                'value': '4.50',
+              },
+            ],
+          },
+        },
+      },
+    );
+    controller.selectTab(2);
+    await tester.pumpAndSettle();
+    expect(find.text('No semester'), findsOneWidget);
+    expect(find.text('Mathematics'), findsOneWidget);
+    await tester.tap(find.text('Semester 1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Averages reported by the school'));
+    await tester.pumpAndSettle();
+    expect(find.text('4.20'), findsOneWidget);
+    expect(find.text('4.50'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
 
   testWidgets('the attendance calendar and rate follow the app language', (
     tester,
@@ -232,8 +346,13 @@ void main() {
 }
 
 class _Repository extends AppRepository {
-  _Repository(this.data);
+  _Repository(this.data, {this.activeProfile});
   final AppSnapshot data;
+  @override
+  final SchoolProfile? activeProfile;
+
+  @override
+  List<SchoolProfile> get profiles => [?activeProfile];
 
   @override
   Future<AppSnapshot> load() async => data;

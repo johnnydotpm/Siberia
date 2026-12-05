@@ -162,6 +162,93 @@
         "de": "Gib den numerischen Synergia-Login (z. B. 1234567 oder 1234567u) und das Passwort ein, keine Librus-E-Mail-Adresse. Die Schüler- oder Elternrolle wird nach der Anmeldung geprüft.",
         "uk": "Введіть цифровий логін Synergia (наприклад, 1234567 або 1234567u) і пароль, а не пошту облікового запису Librus. Роль учня або батьків визначається після входу."
       }
+    },
+    {
+      "id": "prymus",
+      "name": "Prymus",
+      "version": "0.1.0",
+      "apiVersion": 1,
+      "runtime": "dart_eval-0.8.5",
+      "artifact": "prymus/0.1.0/plugin.evc",
+      "sha256": "79047220232f7026838ea9035edb378b1e35330a780718934712fe5ba53b5ec5",
+      "bytes": 30794,
+      "operations": [
+        "authenticate",
+        "accounts",
+        "grades",
+        "attendance",
+        "timetable",
+        "homework",
+        "announcements"
+      ],
+      "origins": [
+        "https://cpdklaser.zeto.bialystok.pl"
+      ],
+      "loginFields": [
+        {
+          "id": "token",
+          "label": "Prymus: token",
+          "type": "password",
+          "required": true
+        },
+        {
+          "id": "mobileId",
+          "label": "Prymus: mobileId",
+          "type": "text",
+          "required": true
+        },
+        {
+          "id": "applicationPrefix",
+          "label": "Prymus: application prefix",
+          "type": "password",
+          "required": true
+        }
+      ],
+      "instructions": {
+        "pl": "Podaj 10-znakowy token ucznia i dane autoryzowanej integracji Prymus (identyfikator urządzenia i prefiks podpisu). Wtyczka odczytuje oceny, frekwencję, plan i zadania.",
+        "en": "Enter the 10-character student token and authorized Prymus integration configuration (device ID and signing prefix). The plugin reads grades, attendance, timetable and homework."
+      }
+    },
+    {
+      "id": "mobidziennik",
+      "name": "mobiDziennik",
+      "version": "0.1.0",
+      "apiVersion": 1,
+      "runtime": "dart_eval-0.8.5",
+      "artifact": "mobidziennik/0.1.0/plugin.evc",
+      "sha256": "67ccc671bc3ab42e7b8f779c6f587ae7ef5d3c0d10c218087667e811d036fecf",
+      "bytes": 19652,
+      "operations": [
+        "authenticate",
+        "accounts"
+      ],
+      "origins": [
+        "https://mobidziennik.pl"
+      ],
+      "loginFields": [
+        {
+          "id": "server",
+          "label": "diaryServer",
+          "type": "url",
+          "required": true
+        },
+        {
+          "id": "email",
+          "label": "E-mail",
+          "type": "text",
+          "required": true
+        },
+        {
+          "id": "password",
+          "label": "password",
+          "type": "password",
+          "required": true
+        }
+      ],
+      "instructions": {
+        "pl": "Wersja eksperymentalna. Podaj adres HTTPS serwera szkoły wskazany przez dostawcę oraz e-mail i hasło do mobiDziennika. Wtyczka sprawdza konto i synchronizację wstępną. Dane szkolne są niedostępne.",
+        "en": "Experimental. Enter the HTTPS school server address supplied by the provider and your mobiDziennik email and password. This plugin verifies the account and initial sync. School data is unavailable."
+      }
     }
   ]
 }

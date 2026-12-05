@@ -28,6 +28,11 @@ See [Fryderyk](fryderyk/README.md), [MobiReg](mobireg/README.md),
 synthetic responses. No live school account or device build was used to verify
 current backend acceptance or native execution.
 
+The downloadable [Prymus](prymus/README.md) adapter covers pupil grades,
+attendance, timetable, homework and announcements. The experimental
+[mobiDziennik](mobidziennik/README.md) adapter verifies account login and school
+bootstrap only.
+
 ## Repository layout
 
 ```

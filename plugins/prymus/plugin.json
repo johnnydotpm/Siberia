@@ -1,0 +1,16 @@
+{
+  "id": "prymus",
+  "name": "Prymus",
+  "version": "0.1.0",
+  "operations": ["authenticate", "accounts", "grades", "attendance", "timetable", "homework", "announcements"],
+  "origins": ["https://cpdklaser.zeto.bialystok.pl"],
+  "loginFields": [
+    {"id": "token", "label": "Prymus: token", "type": "password", "required": true},
+    {"id": "mobileId", "label": "Prymus: mobileId", "type": "text", "required": true},
+    {"id": "applicationPrefix", "label": "Prymus: application prefix", "type": "password", "required": true}
+  ],
+  "instructions": {
+    "pl": "Podaj 10-znakowy token ucznia i dane autoryzowanej integracji Prymus (identyfikator urządzenia i prefiks podpisu). Wtyczka odczytuje oceny, frekwencję, plan i zadania.",
+    "en": "Enter the 10-character student token and authorized Prymus integration configuration (device ID and signing prefix). The plugin reads grades, attendance, timetable and homework."
+  }
+}

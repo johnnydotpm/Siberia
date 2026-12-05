@@ -20,6 +20,11 @@ class AppLocalizations {
 
   static const _values = <String, Map<String, String>>{
     'pl': {
+      'schoolAttendanceStats': 'Frekwencja według dziennika',
+      'attendanceStatMonth': 'Bieżący miesiąc',
+      'attendanceStatTerm': 'Bieżący semestr',
+      'reportedGradeAverages': 'Średnie według dziennika',
+      'unknownGradeTerm': 'Bez semestru',
       'messageSendUncertain': "Wysyłka nie została potwierdzona. Sprawdź Wysłane przed ponowieniem.",
       "otherDiary": "Zmień dziennik",
       "chooseDiary": "Wybierz dziennik",
@@ -525,6 +530,11 @@ class AppLocalizations {
       'unexpectedError': 'Nieoczekiwany błąd.',
     },
     'en': {
+      'schoolAttendanceStats': 'Attendance reported by the school',
+      'attendanceStatMonth': 'Current month',
+      'attendanceStatTerm': 'Current semester',
+      'reportedGradeAverages': 'Averages reported by the school',
+      'unknownGradeTerm': 'No semester',
       'messageSendUncertain':
           "Sending was not confirmed. Check Sent before trying again.",
       "otherDiary": "Change diary",
@@ -1028,6 +1038,11 @@ class AppLocalizations {
       'unexpectedError': 'Unexpected error.',
     },
     'ru': {
+      'schoolAttendanceStats': 'Посещаемость по данным дневника',
+      'attendanceStatMonth': 'Текущий месяц',
+      'attendanceStatTerm': 'Текущий семестр',
+      'reportedGradeAverages': 'Средние оценки по данным дневника',
+      'unknownGradeTerm': 'Без семестра',
       'messageSendUncertain':
           "Отправка не подтверждена. Проверьте Отправленные перед повтором.",
       "otherDiary": "Сменить дневник",
@@ -1534,6 +1549,11 @@ class AppLocalizations {
       'unexpectedError': 'Непредвиденная ошибка.',
     },
     'de': {
+      'schoolAttendanceStats': 'Anwesenheit laut Schultagebuch',
+      'attendanceStatMonth': 'Aktueller Monat',
+      'attendanceStatTerm': 'Aktuelles Halbjahr',
+      'reportedGradeAverages': 'Durchschnittsnoten laut Schultagebuch',
+      'unknownGradeTerm': 'Ohne Halbjahr',
       'messageSendUncertain': "Versand nicht bestätigt. Vor einem erneuten Versuch Gesendet prüfen.",
       "otherDiary": "Tagebuch wechseln",
       "chooseDiary": "Tagebuch auswählen",
@@ -2044,6 +2064,11 @@ class AppLocalizations {
       'unexpectedError': 'Unerwarteter Fehler.',
     },
     'uk': {
+      'schoolAttendanceStats': 'Відвідуваність за даними щоденника',
+      'attendanceStatMonth': 'Поточний місяць',
+      'attendanceStatTerm': 'Поточний семестр',
+      'reportedGradeAverages': 'Середні оцінки за даними щоденника',
+      'unknownGradeTerm': 'Без семестру',
       'messageSendUncertain': "Надсилання не підтверджено. Перевірте Надіслані перед повторною спробою.",
       "otherDiary": "Змінити щоденник",
       "chooseDiary": "Виберіть щоденник",

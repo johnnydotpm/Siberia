@@ -15,9 +15,18 @@ class _GradesState extends State<_Grades> {
   Widget build(BuildContext context) {
     final controller = widget.controller;
     final view = controller.gradesView;
-    final grades = controller.snapshot.grades
-        .where((grade) => grade.semester == semester)
+    final allGrades = controller.snapshot.grades;
+    final hasUnassigned = allGrades.any((grade) => grade.semester == 0);
+    final selected = semester == 0 && !hasUnassigned
+        ? _preferredSemester(allGrades)
+        : semester;
+    final grades = allGrades
+        .where((grade) => grade.semester == selected)
         .toList(growable: false);
+    final reported =
+        !controller.together && controller.activeProfile?.providerId == 'prymus'
+        ? _prymusSchoolAverages(controller.snapshot, selected)
+        : const <(String?, String)>[];
     // Grades come newest first, so subjects with recent grades lead. In the
     // view together a subject of each school is a row of its own.
     final groups = <(String?, String), List<Grade>>{};
@@ -38,8 +47,13 @@ class _GradesState extends State<_Grades> {
                   segments: [
                     ButtonSegment(value: 1, label: Text(context.tr('period1'))),
                     ButtonSegment(value: 2, label: Text(context.tr('period2'))),
+                    if (hasUnassigned)
+                      ButtonSegment(
+                        value: 0,
+                        label: Text(context.tr('unknownGradeTerm')),
+                      ),
                   ],
-                  selected: {semester},
+                  selected: {selected},
                   onSelectionChanged: (selection) {
                     HapticFeedback.selectionClick();
                     setState(() => semester = selection.first);
@@ -67,6 +81,27 @@ class _GradesState extends State<_Grades> {
             ],
           ),
           const SizedBox(height: _Space.card),
+          if (reported.isNotEmpty) ...[
+            Card(
+              key: const ValueKey('prymus-school-averages'),
+              child: ExpansionTile(
+                title: Text(context.tr('reportedGradeAverages')),
+                children: [
+                  for (final (subject, value) in reported)
+                    ListTile(
+                      dense: true,
+                      title: Text(
+                        subject == null
+                            ? context.tr('averageGrade')
+                            : _SubjectScope.of(context, subject),
+                      ),
+                      trailing: Text(pluginText(value)),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: _Space.card),
+          ],
           // An average of nothing is left out, not shown as "—".
           if (subjects.isNotEmpty) ...[
             if (controller.together)
@@ -99,6 +134,25 @@ class _GradesState extends State<_Grades> {
       ),
     );
   }
+}
+
+List<(String?, String)> _prymusSchoolAverages(
+  AppSnapshot snapshot,
+  int semester,
+) {
+  final module = snapshot.providerData['grades'];
+  final metadata = module is Map ? module['metadata'] : null;
+  final rows = metadata is Map ? metadata['averages'] : null;
+  if (rows is! List || semester == 0) return const [];
+  final term = semester == 1 ? const {'1', 'I'} : const {'2', 'II'};
+  return [
+    for (final row in rows.whereType<Map>())
+      if (row case {'type': 'S', 'value': final String value}
+          when term.contains(row['term']) &&
+              (row['classMark'] == 0 || row['classMark'] == '0') &&
+              value.trim().isNotEmpty)
+        (row['subject'] is String ? row['subject'] as String : null, value),
+  ];
 }
 
 /// The semester under way: the second from February to August.

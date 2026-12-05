@@ -45,12 +45,13 @@ class _Settings extends StatelessWidget {
                   leading: const _SettingsIcon(Icons.people_rounded),
                   onTap: () => _showProfiles(context, controller),
                 ),
-                ListTile(
-                  key: const ValueKey('settings-absence-requests'),
-                  title: Text(context.tr('absenceRequests')),
-                  leading: const _SettingsIcon(Icons.fact_check_outlined),
-                  onTap: () => _showAbsenceRequests(context, controller),
-                ),
+                if (controller.activeProfile?.supportsAbsenceRequests == true)
+                  ListTile(
+                    key: const ValueKey('settings-absence-requests'),
+                    title: Text(context.tr('absenceRequests')),
+                    leading: const _SettingsIcon(Icons.fact_check_outlined),
+                    onTap: () => _showAbsenceRequests(context, controller),
+                  ),
               ],
             ],
           ),

@@ -180,7 +180,7 @@ class AppController extends ChangeNotifier {
   }) async {
     final profile = profileOf(profileId);
     if (profile == null ||
-        profile.role != ProfileRole.parent ||
+        !profile.supportsAbsenceRequests ||
         recordIds.isEmpty ||
         subject.trim().isEmpty ||
         body.trim().isEmpty) {

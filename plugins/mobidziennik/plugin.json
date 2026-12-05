@@ -1,0 +1,16 @@
+{
+  "id": "mobidziennik",
+  "name": "mobiDziennik",
+  "version": "0.1.0",
+  "operations": ["authenticate", "accounts"],
+  "origins": ["https://mobidziennik.pl"],
+  "loginFields": [
+    {"id": "server", "label": "diaryServer", "type": "url", "required": true},
+    {"id": "email", "label": "E-mail", "type": "text", "required": true},
+    {"id": "password", "label": "password", "type": "password", "required": true}
+  ],
+  "instructions": {
+    "pl": "Wersja eksperymentalna. Podaj adres HTTPS serwera szkoły wskazany przez dostawcę oraz e-mail i hasło do mobiDziennika. Wtyczka sprawdza konto i synchronizację wstępną. Dane szkolne są niedostępne.",
+    "en": "Experimental. Enter the HTTPS school server address supplied by the provider and your mobiDziennik email and password. This plugin verifies the account and initial sync. School data is unavailable."
+  }
+}
