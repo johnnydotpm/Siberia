@@ -62,19 +62,13 @@ void main() {
           colors.onSurfaceVariant,
           colors.surfaceContainer,
         );
-        // The lesson on now, the tiles and the average.
+        // The tiles and the average.
         check(
-          'lesson card',
+          'unread tile',
           colors.onPrimaryContainer,
           colors.primaryContainer,
         );
         check('chosen button', colors.onPrimary, colors.primary);
-        check(
-          'lesson number on its shape',
-          colors.onPrimary,
-          colors.primary,
-          large: true,
-        );
         check(
           'average tile',
           colors.onTertiaryContainer,

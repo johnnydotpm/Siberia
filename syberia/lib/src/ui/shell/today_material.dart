@@ -171,7 +171,8 @@ class _TodayHeading extends StatelessWidget {
 }
 
 /// The lesson now, or the next, or the days off under way, in a Material
-/// design: the same content as the glass card's, drawn by its rules.
+/// design: the same content as the glass card's, laid out as it is and drawn
+/// by the design's rules.
 class _MaterialNowCard extends StatelessWidget {
   const _MaterialNowCard({required this.controller, required this.now});
   final AppController controller;
@@ -182,9 +183,11 @@ class _MaterialNowCard extends StatelessWidget {
     final expressive = _TodayLook.of(context) == _TodayLook.expressive;
     final content = _NowContent.of(context, controller, now);
     if (content.holiday case final holiday?) {
-      return expressive
-          ? _ExpressiveHolidayCard(controller: controller, content: holiday)
-          : _ClassicHolidayCard(controller: controller, content: holiday);
+      return _MaterialHolidayCard(
+        controller: controller,
+        content: holiday,
+        expressive: expressive,
+      );
     }
     if (content.featured == null) {
       return expressive
@@ -196,17 +199,12 @@ class _MaterialNowCard extends StatelessWidget {
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             );
     }
-    return expressive
-        ? _ExpressiveLessonCard(
-            controller: controller,
-            content: content,
-            now: now,
-          )
-        : _ClassicLessonCard(
-            controller: controller,
-            content: content,
-            now: now,
-          );
+    return _MaterialLessonCard(
+      controller: controller,
+      content: content,
+      now: now,
+      expressive: expressive,
+    );
   }
 }
 
@@ -238,172 +236,249 @@ List<Widget> _lessonMarks(
     ),
 ];
 
-/// The lesson card of the Classic design: on the subject's colour, what it
-/// is in a pill at the top, the day as rounded segments, and the lesson
-/// after on a tonal row.
-class _ClassicLessonCard extends StatelessWidget {
-  const _ClassicLessonCard({
+/// [style] at [weight]: in Expressive by the font's axis, as its font draws
+/// weights only so.
+TextStyle? _strong(bool expressive, TextStyle? style, FontWeight weight) =>
+    expressive ? _weighted(style, weight) : style?.copyWith(fontWeight: weight);
+
+/// The card under the lesson or the days off, the same in both Material
+/// designs but for its corners: Classic's round by 20 points, Expressive's
+/// by 28 that spring in a little while it is held down, as the tiles' do.
+class _NowCardShell extends StatelessWidget {
+  const _NowCardShell({
+    required this.expressive,
+    required this.background,
+    required this.child,
+    this.onTap,
+  });
+
+  final bool expressive;
+  final Color background;
+  final Widget child;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    if (expressive) {
+      return _SpringTileCard(
+        materialKey: const ValueKey('today-now-card'),
+        background: background,
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+        onTap: onTap,
+        child: child,
+      );
+    }
+    final padded = Padding(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+      child: child,
+    );
+    return Material(
+      key: const ValueKey('today-now-card'),
+      color: background,
+      borderRadius: BorderRadius.circular(Corners.largeIncreased),
+      clipBehavior: Clip.antiAlias,
+      child: onTap == null ? padded : InkWell(onTap: onTap, child: padded),
+    );
+  }
+}
+
+/// What it is in a pill and when on its right, side by side while both fit;
+/// with large text one under the other.
+class _CardTop extends StatelessWidget {
+  const _CardTop({
+    required this.label,
+    required this.when,
+    required this.on,
+    required this.background,
+    required this.muted,
+    required this.expressive,
+    this.whenKey,
+  });
+
+  final String label;
+  final String when;
+  final Color on;
+  final Color background;
+  final Color muted;
+  final bool expressive;
+  final Key? whenKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.labelLarge;
+    final pill = expressive
+        ? _weighted(ExpressiveType.of(context).labelLarge, FontWeight.w600)
+        : style;
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 12,
+      runSpacing: 6,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: on,
+            borderRadius: BorderRadius.circular(Corners.full),
+          ),
+          child: Text(label, style: pill?.copyWith(color: background)),
+        ),
+        Text(
+          when,
+          key: whenKey,
+          style: style?.copyWith(color: muted, fontFeatures: _tabular),
+        ),
+      ],
+    );
+  }
+}
+
+/// The lesson card of the Material designs, laid out as the glass one: on
+/// the subject's colour, what it is in a pill at the top, the subject, the
+/// day as rounded segments with the lesson on filling up, and the lesson
+/// after on a tonal row. Expressive draws it rounder, in its emphasized
+/// type, the lesson on as a wave and the next one's dot a cookie.
+class _MaterialLessonCard extends StatelessWidget {
+  const _MaterialLessonCard({
     required this.controller,
     required this.content,
     required this.now,
+    required this.expressive,
   });
 
   final AppController controller;
   final _NowContent content;
   final DateTime now;
+  final bool expressive;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final type = expressive ? ExpressiveType.of(context) : theme.textTheme;
     final featured = content.featured!;
     final lesson = featured.lesson;
     final palette = _subjectPalette(context, lesson.subject);
     final on = palette.foreground;
     final muted = _quieter(on, palette.background);
-    final label = theme.textTheme.labelLarge;
     final after = content.after;
-    return Material(
-      key: const ValueKey('today-now-card'),
-      color: palette.background,
-      borderRadius: BorderRadius.circular(Corners.largeIncreased),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        // The timetable opens at this lesson's day, not where it was left.
-        onTap: () => controller.openTimetableDay(lesson.start),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    return _NowCardShell(
+      expressive: expressive,
+      background: palette.background,
+      // The timetable opens at this lesson's day, not where it was left.
+      onTap: () => controller.openTimetableDay(lesson.start),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _CardTop(
+            label: _capitalize(content.label),
+            when: content.when,
+            whenKey: const ValueKey('today-now-when'),
+            on: on,
+            background: palette.background,
+            muted: muted,
+            expressive: expressive,
+          ),
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Side by side while both fit; with large text one under the
-              // other.
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 12,
-                runSpacing: 6,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: on,
-                      borderRadius: BorderRadius.circular(Corners.full),
-                    ),
-                    child: Text(
-                      _capitalize(content.label),
-                      style: label?.copyWith(color: palette.background),
-                    ),
-                  ),
-                  Text(
-                    content.when,
-                    key: const ValueKey('today-now-when'),
-                    style: label?.copyWith(
-                      color: muted,
-                      fontFeatures: _tabular,
-                    ),
-                  ),
-                ],
+              Expanded(
+                child: _WholeWords(
+                  _SubjectScope.of(context, lesson.subject),
+                  maxLines: 3,
+                  style: _strong(
+                    expressive,
+                    type.headlineSmall,
+                    FontWeight.w700,
+                  )?.copyWith(color: on),
+                ),
               ),
-              const SizedBox(height: 12),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: _WholeWords(
-                      _SubjectScope.of(context, lesson.subject),
-                      maxLines: 3,
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: on,
-                      ),
-                    ),
-                  ),
-                  ..._lessonMarks(controller, lesson, on),
-                ],
-              ),
-              if (content.details.isNotEmpty) ...[
-                const SizedBox(height: 2),
-                Text(
-                  content.details,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium?.copyWith(color: muted),
-                ),
-              ],
-              // The day as a line; a single lesson on, as a bar of how far
-              // along it is.
-              if (content.timeline.length > 1 || content.current != null) ...[
-                const SizedBox(height: 16),
-                _ClassicDayLine(
-                  key: const ValueKey('today-now-day'),
-                  content: content,
-                  now: now,
-                  done: on.withValues(alpha: 0.18),
-                ),
-              ],
-              if (content.left != null || content.right != null) ...[
-                const SizedBox(height: 10),
-                _CardBottom(
-                  left: content.left,
-                  right: content.right,
-                  leftStyle: label?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: on,
-                    fontFeatures: _tabular,
-                  ),
-                  rightStyle: theme.textTheme.bodyMedium?.copyWith(
-                    color: muted,
-                  ),
-                ),
-              ],
-              if (after != null) ...[
-                const SizedBox(height: 14),
-                _NextRow(
-                  subject: _SubjectScope.of(context, after.lesson.subject),
-                  details: _NowContent.afterDetails(context, after),
-                  dot: _subjectPalette(context, after.lesson.subject).accent,
-                  background: on.withValues(alpha: 0.08),
-                  foreground: on,
-                  muted: _quieter(
-                    on,
-                    Color.alphaBlend(
-                      on.withValues(alpha: 0.08),
-                      palette.background,
-                    ),
-                  ),
-                  radius: Corners.medium,
-                  onTap: () => controller.openTimetableDay(after.lesson.start),
-                ),
-              ],
+              ..._lessonMarks(controller, lesson, on),
             ],
           ),
-        ),
+          if (content.details.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(
+              content.details,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodyMedium?.copyWith(color: muted),
+            ),
+          ],
+          // The day as a line; a single lesson on, as a bar of how far along
+          // it is.
+          if (content.timeline.length > 1 || content.current != null) ...[
+            const SizedBox(height: 16),
+            _DayLine(
+              key: const ValueKey('today-now-day'),
+              content: content,
+              now: now,
+              done: on.withValues(alpha: 0.18),
+              wavy: expressive,
+            ),
+          ],
+          if (content.left != null || content.right != null) ...[
+            const SizedBox(height: 10),
+            _CardBottom(
+              left: content.left,
+              right: content.right,
+              leftStyle: _strong(
+                expressive,
+                type.labelLarge,
+                FontWeight.w700,
+              )?.copyWith(color: on, fontFeatures: _tabular),
+              rightStyle: theme.textTheme.bodyMedium?.copyWith(color: muted),
+            ),
+          ],
+          if (after != null) ...[
+            const SizedBox(height: 14),
+            _NextRow(
+              subject: _SubjectScope.of(context, after.lesson.subject),
+              details: _NowContent.afterDetails(context, after),
+              dot: _subjectPalette(context, after.lesson.subject).accent,
+              on: on,
+              background: palette.background,
+              expressive: expressive,
+              onTap: () => controller.openTimetableDay(after.lesson.start),
+            ),
+          ],
+        ],
       ),
     );
   }
 }
 
 /// The day's lessons as rounded segments, a gap between: those over faint,
-/// the one on filling up, those to come in their subjects' colours.
-class _ClassicDayLine extends StatelessWidget {
-  const _ClassicDayLine({
+/// the one on filling up, those to come in their subjects' colours. With
+/// [wavy], as Expressive draws them: thinner, the one on as a wave where it
+/// is long enough for one.
+class _DayLine extends StatelessWidget {
+  const _DayLine({
     required this.content,
     required this.now,
     required this.done,
+    required this.wavy,
     super.key,
   });
 
   final _NowContent content;
   final DateTime now;
   final Color done;
+  final bool wavy;
 
   @override
   Widget build(BuildContext context) {
     Color accent(_LessonBlock block) =>
         _subjectPalette(context, block.lesson.subject).accent;
+    Widget bar(Color color) => wavy
+        ? Center(
+            child: SizedBox(
+              height: WavyProgressIndicator.thickness,
+              width: double.infinity,
+              child: _Pill(color: color),
+            ),
+          )
+        : _Pill(color: color);
     return ExcludeSemantics(
       child: Row(
         children: [
@@ -412,32 +487,52 @@ class _ClassicDayLine extends StatelessWidget {
             Expanded(
               flex: block.count,
               child: SizedBox(
-                height: 6,
+                height: wavy ? WavyProgressIndicator.height : 6,
                 child: block == content.current
-                    // The one on as Material's bar of 2024: the filled part,
-                    // a gap, and the rest, gliding as the minutes pass.
                     ? _Gliding(
                         key: const ValueKey('today-now-progress'),
                         value: content.progress,
-                        builder: (context, shown) => Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Expanded(
-                              flex: (shown * 1000).round().clamp(1, 999),
-                              child: _Pill(color: accent(block)),
-                            ),
-                            const SizedBox(width: 3),
-                            Expanded(
-                              flex: ((1 - shown) * 1000).round().clamp(1, 999),
-                              child: _Pill(
-                                color: accent(block).withValues(alpha: 0.32),
+                        builder: (context, shown) => wavy
+                            ? LayoutBuilder(
+                                builder: (context, constraints) =>
+                                    WavyProgressIndicator(
+                                      value: shown,
+                                      color: accent(block),
+                                      trackColor: accent(block)
+                                          .withValues(alpha: 0.32),
+                                      // Too short for a wave, Material's flat
+                                      // bar.
+                                      flat:
+                                          constraints.maxWidth <
+                                          2 * WavyProgressIndicator.wavelength,
+                                    ),
+                              )
+                            // The one on as Material's bar of 2024: the filled
+                            // part, a gap, and the rest, gliding as the minutes
+                            // pass.
+                            : Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Expanded(
+                                    flex: (shown * 1000).round().clamp(1, 999),
+                                    child: _Pill(color: accent(block)),
+                                  ),
+                                  const SizedBox(width: 3),
+                                  Expanded(
+                                    flex: ((1 - shown) * 1000).round().clamp(
+                                      1,
+                                      999,
+                                    ),
+                                    child: _Pill(
+                                      color: accent(block)
+                                          .withValues(alpha: 0.32),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ),
-                          ],
-                        ),
                       )
-                    : _Pill(
-                        color: block.lesson.end.isAfter(now)
+                    : bar(
+                        block.lesson.end.isAfter(now)
                             ? accent(block).withValues(alpha: 0.5)
                             : done,
                       ),
@@ -529,40 +624,72 @@ class _CardBottom extends StatelessWidget {
   );
 }
 
-/// "Next ● Physics · 10:45 · room 204 ›": what comes after, a tap away.
+/// "Next ● Physics · 10:45 · room 204 ›": what comes after, a tap away, on a
+/// faint layer of [on] over the card's [background]. Expressive's corners are
+/// rounder, its dot a cookie and its weights by the font's axis.
 class _NextRow extends StatelessWidget {
   const _NextRow({
     required this.subject,
     required this.details,
     required this.dot,
+    required this.on,
     required this.background,
-    required this.foreground,
-    required this.muted,
-    required this.radius,
+    required this.expressive,
     required this.onTap,
-    this.dotShape,
   });
 
   final String subject;
   final String details;
   final Color dot;
+  final Color on;
   final Color background;
-  final Color foreground;
-  final Color muted;
-  final double radius;
+  final bool expressive;
   final VoidCallback onTap;
-
-  /// The dot's shape in the Expressive design; a circle else.
-  final ShapeBorder? dotShape;
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.bodyLarge
-        ?.copyWith(color: foreground);
+    final layer = on.withValues(alpha: 0.08);
+    final muted = _quieter(on, Color.alphaBlend(layer, background));
+    final style = Theme.of(context).textTheme.bodyLarge?.copyWith(color: on);
+    final large = _glassLargeText(context);
+    final next = Text(
+      context.tr('todayNext'),
+      style: style?.copyWith(color: muted),
+    );
+    final dotBox = SizedBox.square(
+      dimension: expressive ? 12 : 8,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: dot,
+          shape: expressive ? ExpressiveShapes.cookie4 : const CircleBorder(),
+        ),
+      ),
+    );
+    final lesson = Text.rich(
+      TextSpan(
+        text: subject,
+        style: _strong(expressive, const TextStyle(), FontWeight.w600),
+        children: [
+          TextSpan(
+            text: ' · $details',
+            style: _strong(
+              expressive,
+              TextStyle(color: muted),
+              FontWeight.w400,
+            ),
+          ),
+        ],
+      ),
+      maxLines: large ? 2 : 1,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
     return Material(
       key: const ValueKey('today-now-next'),
-      color: background,
-      borderRadius: BorderRadius.circular(radius),
+      color: layer,
+      borderRadius: BorderRadius.circular(
+        expressive ? Corners.largeIncreased : Corners.medium,
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -572,41 +699,31 @@ class _NextRow extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             child: Row(
               children: [
-                Text(
-                  context.tr('todayNext'),
-                  style: style?.copyWith(color: muted),
-                ),
-                const SizedBox(width: 10),
-                SizedBox.square(
-                  dimension: dotShape == null ? 8 : 12,
-                  child: DecoratedBox(
-                    decoration: ShapeDecoration(
-                      color: dot,
-                      shape: dotShape ?? const CircleBorder(),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text.rich(
-                    TextSpan(
-                      text: subject,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
+                if (large)
+                  // With large text the lesson under "Next", so the row
+                  // never runs past the card.
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        TextSpan(
-                          text: ' · $details',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w400,
-                            color: muted,
-                          ),
+                        Row(
+                          children: [
+                            Flexible(child: next),
+                            const SizedBox(width: 10),
+                            dotBox,
+                          ],
                         ),
+                        lesson,
                       ],
                     ),
-                    maxLines: _glassLargeText(context) ? 2 : 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: style,
-                  ),
-                ),
+                  )
+                else ...[
+                  next,
+                  const SizedBox(width: 10),
+                  dotBox,
+                  const SizedBox(width: 10),
+                  Expanded(child: lesson),
+                ],
                 AppIcon(Icons.chevron_right_rounded, size: 20, color: muted),
               ],
             ),
@@ -617,478 +734,105 @@ class _NextRow extends StatelessWidget {
   }
 }
 
-/// The days off under way in the Classic design: on a warm card, how many
-/// are left, how far along they are, and the first lesson after.
-class _ClassicHolidayCard extends StatelessWidget {
-  const _ClassicHolidayCard({required this.controller, required this.content});
+/// The days off under way in the Material designs, laid out as the lesson
+/// card: on a warm card, their name in a pill and the dates, how many days
+/// are left, how far along they are, and the first lesson after. Expressive
+/// draws it rounder, in its emphasized type, how far along as a wave.
+class _MaterialHolidayCard extends StatelessWidget {
+  const _MaterialHolidayCard({
+    required this.controller,
+    required this.content,
+    required this.expressive,
+  });
 
   final AppController controller;
   final _HolidayContent content;
+  final bool expressive;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final type = expressive ? ExpressiveType.of(context) : theme.textTheme;
     final tone = content.tone(theme.brightness);
     final on = tone.foreground;
     final muted = _quieter(on, tone.background);
-    final label = theme.textTheme.labelLarge;
     final after = content.next;
-    return Material(
-      key: const ValueKey('today-now-card'),
-      color: tone.background,
-      borderRadius: BorderRadius.circular(Corners.largeIncreased),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 12,
-              runSpacing: 6,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: on,
-                    borderRadius: BorderRadius.circular(Corners.full),
-                  ),
-                  child: Text(
-                    content.name,
-                    style: label?.copyWith(color: tone.background),
-                  ),
-                ),
-                Text(
-                  content.dates,
-                  style: label?.copyWith(color: muted, fontFeatures: _tabular),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            _WholeWords(
-              content.countdown,
-              key: const ValueKey('today-holiday-left'),
-              style: theme.textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: on,
-              ),
-            ),
-            if (content.length > 1) ...[
-              const SizedBox(height: 16),
-              ExcludeSemantics(
-                child: SizedBox(
-                  height: 6,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        flex: (content.fraction * 1000).round().clamp(1, 999),
-                        child: _Pill(color: tone.accent),
-                      ),
-                      const SizedBox(width: 3),
-                      Expanded(
-                        flex: ((1 - content.fraction) * 1000).round().clamp(
-                          1,
-                          999,
-                        ),
-                        child: _Pill(color: on.withValues(alpha: 0.16)),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                content.dayOf(context),
-                style: theme.textTheme.bodyMedium?.copyWith(color: muted),
-              ),
-            ],
-            if (after != null) ...[
-              const SizedBox(height: 14),
-              _NextRow(
-                subject: _SubjectScope.of(context, after.lesson.subject),
-                details: content.nextDetails,
-                dot: _subjectPalette(context, after.lesson.subject).accent,
-                background: on.withValues(alpha: 0.08),
-                foreground: on,
-                muted: _quieter(
-                  on,
-                  Color.alphaBlend(on.withValues(alpha: 0.08), tone.background),
-                ),
-                radius: Corners.medium,
-                onTap: () => controller.openTimetableDay(after.lesson.start),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The lesson card of the Expressive design: on the primary container, the
-/// lesson's number on a cookie, the lesson on as a wavy line, the day as a
-/// row of shapes, and the lesson after on a piece of the screen's colour.
-class _ExpressiveLessonCard extends StatelessWidget {
-  const _ExpressiveLessonCard({
-    required this.controller,
-    required this.content,
-    required this.now,
-  });
-
-  final AppController controller;
-  final _NowContent content;
-  final DateTime now;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final emphasized = ExpressiveType.of(context);
-    final featured = content.featured!;
-    final lesson = featured.lesson;
-    final on = colors.onPrimaryContainer;
-    final labelStyle = theme.textTheme.labelLarge?.copyWith(
-      color: on,
-      fontFeatures: _tabular,
-    );
-    final after = content.after;
-    final number = featured.number;
-    final current = content.kind == TodayNowKind.lesson;
-    return Material(
-      key: const ValueKey('today-now-card'),
-      color: colors.primaryContainer,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(Corners.extraLarge),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => controller.openTimetableDay(lesson.start),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final badge = number == null
-                  ? null
-                  : ShapeBadge(
-                      key: const ValueKey('today-now-number'),
-                      shape: ExpressiveShapes.cookie9,
-                      size: 64,
-                      color: colors.primary,
-                      child: Text(
-                        number,
-                        style: _weighted(
-                          emphasized.headlineSmall,
-                          FontWeight.w700,
-                        )?.copyWith(color: colors.onPrimary),
-                      ),
-                    );
-              // Beside the number a long subject would break inside a word
-              // on a narrow phone or with large text: there the number goes
-              // above it and the subject takes the whole width.
-              final stacked =
-                  badge != null &&
-                  (constraints.maxWidth - 64 - Space.large < 220 ||
-                      _glassLargeText(context));
-              final text = Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(_capitalize(content.label), style: labelStyle),
-                  Text(
-                    content.when,
-                    key: const ValueKey('today-now-when'),
-                    style: labelStyle?.copyWith(
-                      color: _quieter(on, colors.primaryContainer, alpha: 0.8),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  // A headline is large already: it grows to 1.5 times with
-                  // large text, as Android 14 scales large text less than
-                  // small.
-                  MediaQuery.withClampedTextScaling(
-                    maxScaleFactor: 1.5,
-                    child: _WholeWords(
-                      _SubjectScope.of(context, lesson.subject),
-                      maxLines: 3,
-                      style: _weighted(
-                        emphasized.headlineMedium,
-                        FontWeight.w600,
-                      )?.copyWith(color: on),
-                    ),
-                  ),
-                  if (content.details.isNotEmpty)
-                    Text(
-                      content.details,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium?.copyWith(color: on),
-                    ),
-                  // Whose lesson it is, under it: beside the number there
-                  // is no room for it.
-                  if (controller.profileMark(lesson.source) != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: Space.small),
-                      child: _ProfileMark(lesson.source),
-                    ),
-                ],
-              );
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (stacked) ...[
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: badge,
-                    ),
-                    const SizedBox(height: Space.medium),
-                  ],
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (badge != null && !stacked) ...[
-                        badge,
-                        const SizedBox(width: Space.large),
-                      ],
-                      Expanded(child: text),
-                      if (lesson.substitution)
-                        Padding(
-                          padding: const EdgeInsetsDirectional.only(start: 8),
-                          child: AppIcon(Icons.swap_horiz_rounded, color: on),
-                        ),
-                    ],
-                  ),
-                  if (current) ...[
-                    const SizedBox(height: Space.large),
-                    // On the coloured card the track takes the screen's
-                    // colour.
-                    _Gliding(
-                      key: const ValueKey('today-now-progress'),
-                      value: content.progress,
-                      builder: (context, shown) => WavyProgressIndicator(
-                        value: shown,
-                        color: colors.primary,
-                        trackColor: colors.surface,
-                      ),
-                    ),
-                  ],
-                  if (content.timeline.length > 1) ...[
-                    const SizedBox(height: Space.large),
-                    _ShapesDay(
-                      key: const ValueKey('today-now-day'),
-                      content: content,
-                      now: now,
-                    ),
-                  ],
-                  if (content.left != null || content.right != null) ...[
-                    const SizedBox(height: Space.medium),
-                    _CardBottom(
-                      left: content.left,
-                      right: content.right,
-                      leftStyle: emphasized.labelLarge?.copyWith(
-                        color: on,
-                        fontFeatures: _tabular,
-                      ),
-                      rightStyle: theme.textTheme.bodyMedium?.copyWith(
-                        color: on,
-                      ),
-                    ),
-                  ],
-                  if (after != null) ...[
-                    const SizedBox(height: Space.large),
-                    _NextRow(
-                      subject: _SubjectScope.of(context, after.lesson.subject),
-                      details: _NowContent.afterDetails(context, after),
-                      dot: _subjectPalette(
-                        context,
-                        after.lesson.subject,
-                      ).accent,
-                      dotShape: ExpressiveShapes.cookie4,
-                      background: colors.surfaceContainerLowest,
-                      foreground: colors.onSurface,
-                      muted: colors.onSurfaceVariant,
-                      radius: Corners.largeIncreased,
-                      onTap: () =>
-                          controller.openTimetableDay(after.lesson.start),
-                    ),
-                  ],
-                ],
-              );
-            },
+    return _NowCardShell(
+      expressive: expressive,
+      background: tone.background,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _CardTop(
+            label: content.name,
+            when: content.dates,
+            on: on,
+            background: tone.background,
+            muted: muted,
+            expressive: expressive,
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The day's lessons as a row of shapes: those over filled faintly, the one
-/// on a larger shape of the primary colour, those to come as outlines. A
-/// double lesson is a pill twice as long.
-class _ShapesDay extends StatelessWidget {
-  const _ShapesDay({required this.content, required this.now, super.key});
-
-  final _NowContent content;
-  final DateTime now;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final on = colors.onPrimaryContainer;
-    const size = 14.0;
-    return ExcludeSemantics(
-      child: SizedBox(
-        height: 20,
-        child: Row(
-          children: [
-            for (final (index, block) in content.timeline.indexed) ...[
-              if (index > 0) const SizedBox(width: 6),
-              if (block == content.current)
-                SizedBox.square(
-                  dimension: 20,
-                  child: DecoratedBox(
-                    decoration: ShapeDecoration(
-                      color: colors.primary,
-                      shape: ExpressiveShapes.cookie4,
-                    ),
-                  ),
-                )
-              else
-                Container(
-                  width: size * block.count + 6 * (block.count - 1),
-                  height: size,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(Corners.full),
-                    color: block.lesson.end.isAfter(now)
-                        ? null
-                        : on.withValues(alpha: 0.38),
-                    border: block.lesson.end.isAfter(now)
-                        ? Border.all(color: on.withValues(alpha: 0.6), width: 2)
-                        : null,
-                  ),
-                ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The days off under way in the Expressive design: on the tertiary
-/// container, a sunny shape, how many days are left, how far along they are
-/// as a wavy line, and the first lesson after.
-class _ExpressiveHolidayCard extends StatelessWidget {
-  const _ExpressiveHolidayCard({
-    required this.controller,
-    required this.content,
-  });
-
-  final AppController controller;
-  final _HolidayContent content;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final emphasized = ExpressiveType.of(context);
-    final on = colors.onTertiaryContainer;
-    final label = theme.textTheme.labelLarge?.copyWith(color: on);
-    final after = content.next;
-    return Material(
-      key: const ValueKey('today-now-card'),
-      color: colors.tertiaryContainer,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(Corners.extraLarge),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                ExcludeSemantics(
-                  child: ShapeBadge(
-                    shape: ExpressiveShapes.sunny,
-                    size: 56,
-                    color: colors.tertiary,
-                    child: AppIcon(
-                      content.school
-                          ? Icons.beach_access_rounded
-                          : Icons.event_busy_rounded,
-                      color: colors.onTertiary,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: Space.large),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(content.name, style: label),
-                      Text(
-                        content.dates,
-                        style: label?.copyWith(
-                          color: _quieter(
-                            on,
-                            colors.tertiaryContainer,
-                            alpha: 0.8,
+          const SizedBox(height: 12),
+          _WholeWords(
+            content.countdown,
+            key: const ValueKey('today-holiday-left'),
+            style: _strong(
+              expressive,
+              type.headlineSmall,
+              FontWeight.w700,
+            )?.copyWith(color: on),
+          ),
+          if (content.length > 1) ...[
+            const SizedBox(height: 16),
+            ExcludeSemantics(
+              child: expressive
+                  ? WavyProgressIndicator(
+                      value: content.fraction,
+                      color: tone.accent,
+                      trackColor: on.withValues(alpha: 0.16),
+                    )
+                  : SizedBox(
+                      height: 6,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            flex: (content.fraction * 1000).round().clamp(
+                              1,
+                              999,
+                            ),
+                            child: _Pill(color: tone.accent),
                           ),
-                          fontFeatures: _tabular,
-                        ),
+                          const SizedBox(width: 3),
+                          Expanded(
+                            flex: ((1 - content.fraction) * 1000).round().clamp(
+                              1,
+                              999,
+                            ),
+                            child: _Pill(color: on.withValues(alpha: 0.16)),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                ),
-              ],
+                    ),
             ),
-            const SizedBox(height: Space.medium),
-            MediaQuery.withClampedTextScaling(
-              maxScaleFactor: 1.5,
-              child: _WholeWords(
-                content.countdown,
-                key: const ValueKey('today-holiday-left'),
-                style: _weighted(
-                  emphasized.headlineMedium,
-                  FontWeight.w600,
-                )?.copyWith(color: on),
-              ),
+            const SizedBox(height: 10),
+            Text(
+              content.dayOf(context),
+              style: theme.textTheme.bodyMedium?.copyWith(color: muted),
             ),
-            if (content.length > 1) ...[
-              const SizedBox(height: Space.large),
-              WavyProgressIndicator(
-                value: content.fraction,
-                color: colors.tertiary,
-                trackColor: colors.surface,
-              ),
-              const SizedBox(height: Space.small),
-              Text(
-                content.dayOf(context),
-                style: theme.textTheme.bodyMedium?.copyWith(color: on),
-              ),
-            ],
-            if (after != null) ...[
-              const SizedBox(height: Space.large),
-              _NextRow(
-                subject: _SubjectScope.of(context, after.lesson.subject),
-                details: content.nextDetails,
-                dot: _subjectPalette(context, after.lesson.subject).accent,
-                dotShape: ExpressiveShapes.cookie4,
-                background: colors.surfaceContainerLowest,
-                foreground: colors.onSurface,
-                muted: colors.onSurfaceVariant,
-                radius: Corners.largeIncreased,
-                onTap: () => controller.openTimetableDay(after.lesson.start),
-              ),
-            ],
           ],
-        ),
+          if (after != null) ...[
+            const SizedBox(height: 14),
+            _NextRow(
+              subject: _SubjectScope.of(context, after.lesson.subject),
+              details: content.nextDetails,
+              dot: _subjectPalette(context, after.lesson.subject).accent,
+              on: on,
+              background: tone.background,
+              expressive: expressive,
+              onTap: () => controller.openTimetableDay(after.lesson.start),
+            ),
+          ],
+        ],
       ),
     );
   }

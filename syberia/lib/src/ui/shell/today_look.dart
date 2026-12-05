@@ -257,12 +257,16 @@ class _SpringTileCard extends StatefulWidget {
     required this.padding,
     this.background,
     this.onTap,
+    this.materialKey = const ValueKey('today-tile-card'),
   });
 
   final Widget child;
   final EdgeInsets padding;
   final Color? background;
   final VoidCallback? onTap;
+
+  /// The key of the card itself, for finding it.
+  final Key materialKey;
 
   @override
   State<_SpringTileCard> createState() => _SpringTileCardState();
@@ -303,7 +307,7 @@ class _SpringTileCardState extends State<_SpringTileCard>
     return AnimatedBuilder(
       animation: _press,
       builder: (context, child) => Material(
-        key: const ValueKey('today-tile-card'),
+        key: widget.materialKey,
         color: color,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(

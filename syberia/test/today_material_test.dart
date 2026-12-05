@@ -189,10 +189,8 @@ Future<void> _show(
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  if (scale != 1) {
-    tester.platformDispatcher.textScaleFactorTestValue = scale;
-    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-  }
+  tester.platformDispatcher.textScaleFactorTestValue = scale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   await tester.pumpWidget(SyberiaApp(controller: controller));
   await _frames(tester);
 }
@@ -651,6 +649,120 @@ void main() {
           reason: '${seed.toARGB32().toRadixString(16)} $colors',
         );
         await _done(tester, controller);
+      }
+    }
+  });
+
+  /// The lesson on now with one after it, a break before a lesson, and
+  /// days off under way, each with a long subject or name.
+  final states = <String, AppSnapshot Function()>{
+    'lesson': () => _snapshot(
+      lessons: [
+        _lesson('a', 'Wychowanie do życia w rodzinie', -10),
+        _lesson('b', 'Edukacja dla bezpieczeństwa', 40),
+        _lesson('c', 'Fizyka', 90),
+      ],
+    ),
+    'break': () => _snapshot(
+      lessons: [
+        _lesson('a', 'Fizyka', -60),
+        _lesson('b', 'Wychowanie do życia w rodzinie', 10),
+      ],
+    ),
+    'holiday': () => _snapshot(
+      lessons: [
+        Lesson(
+          id: 'after',
+          subject: 'Edukacja dla bezpieczeństwa',
+          teacher: 'Ewa Próbna',
+          room: '12',
+          start: _day(3).add(const Duration(hours: 8)),
+          end: _day(3).add(const Duration(hours: 8, minutes: 45)),
+        ),
+      ],
+      freeDays: [
+        FreeDay(
+          id: 'winter',
+          kind: FreeDayKind.school,
+          name: 'Przerwa świąteczna i ferie zimowe',
+          from: _day(-2),
+          to: _day(2),
+        ),
+      ],
+    ),
+  };
+
+  testWidgets('the lesson card is laid out alike in Classic and Expressive', (
+    tester,
+  ) async {
+    if (!_midday) return;
+    const order = [
+      'today-now-when',
+      'today-now-day',
+      'today-now-left',
+      'today-now-next',
+    ];
+    for (final design in const ['classic', 'expressive']) {
+      final controller = await _pump(tester, design, states['lesson']!());
+      final card = find.byKey(const ValueKey('today-now-card'));
+      final tops = [
+        for (final key in order)
+          tester
+              .getTopLeft(
+                find.descendant(of: card, matching: find.byKey(ValueKey(key))),
+              )
+              .dy,
+      ];
+      expect(tops, orderedEquals([...tops]..sort()), reason: design);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('today-now-day')),
+          matching: find.byKey(const ValueKey('today-now-progress')),
+        ),
+        findsOneWidget,
+        reason: design,
+      );
+      await _done(tester, controller);
+    }
+  });
+
+  testWidgets('the lesson card fits in any language, width and text size', (
+    tester,
+  ) async {
+    if (!_midday) return;
+    for (final design in const ['classic', 'expressive']) {
+      for (final MapEntry(key: state, value: data) in states.entries) {
+        for (final locale in const ['en', 'pl', 'de', 'ru', 'uk']) {
+          final controller = await _pump(
+            tester,
+            design,
+            data(),
+            locale: locale,
+            size: const Size(320, 1400),
+          );
+          for (final width in const [320.0, 360.0, 412.0]) {
+            for (final scale in const [1.0, 1.35, 2.0]) {
+              // A new card each time: a row that overflowed says so once.
+              await tester.pumpWidget(const SizedBox.shrink());
+              await _show(
+                tester,
+                controller,
+                size: Size(width, 1400),
+                scale: scale,
+              );
+              expect(
+                tester.takeException(),
+                isNull,
+                reason: '$design $state $locale $width $scale',
+              );
+              expect(
+                find.byKey(const ValueKey('today-now-card')),
+                findsOneWidget,
+              );
+            }
+          }
+          await _done(tester, controller);
+        }
       }
     }
   });

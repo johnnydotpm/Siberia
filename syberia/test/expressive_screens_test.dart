@@ -6,6 +6,7 @@ import 'package:syberia/src/data/app_repository.dart';
 import 'package:syberia/src/domain/models.dart';
 import 'package:syberia/src/state/app_controller.dart';
 import 'package:syberia/src/theme/app_symbols.dart';
+import 'package:syberia/src/theme/expressive_tokens.dart';
 import 'package:syberia/src/theme/wallpaper_colors.dart';
 import 'package:syberia/src/ui/expressive/expressive.dart';
 
@@ -51,23 +52,34 @@ void main() {
     );
     expect(tester.widget<AnimatedOpacity>(barTitle).opacity, 0);
 
+    // The lesson card is laid out as in the other designs, drawn by
+    // Expressive's rules: rounder, the lesson on as a wave, the next one's
+    // dot a cookie.
     final card = find.byKey(const ValueKey('today-now-card'));
+    final shape =
+        tester.widget<Material>(card).shape! as RoundedRectangleBorder;
+    expect(shape.borderRadius, BorderRadius.circular(Corners.extraLarge));
     expect(
       find.descendant(
-        of: card,
-        matching: find.byKey(const ValueKey('today-now-number')),
+        of: find.descendant(
+          of: card,
+          matching: find.byKey(const ValueKey('today-now-progress')),
+        ),
+        matching: find.byType(WavyProgressIndicator),
       ),
       findsOneWidget,
     );
-    expect(find.descendant(of: card, matching: find.text('2')), findsOneWidget);
-    expect(
-      find.descendant(of: card, matching: find.byType(WavyProgressIndicator)),
-      findsOneWidget,
+    final dot = find.descendant(
+      of: find.byKey(const ValueKey('today-now-next')),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is DecoratedBox &&
+            widget.decoration is ShapeDecoration &&
+            (widget.decoration as ShapeDecoration).shape ==
+                ExpressiveShapes.cookie4,
+      ),
     );
-    final number = tester.widget<ShapeBadge>(
-      find.byKey(const ValueKey('today-now-number')),
-    );
-    expect(number.shape, ExpressiveShapes.cookie9);
+    expect(dot, findsOneWidget);
 
     // The figures are tiles of their own.
     for (final key in const [
