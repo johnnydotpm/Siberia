@@ -151,7 +151,7 @@ class _TileLook {
       // A screen reader reads a tile as one button: what it shows, then
       // what a tap does.
       return MergeSemantics(
-        child: _SpringTileCard(
+        child: _SpringCard(
           background: tone?.background,
           onTap: onTap,
           padding: padding,
@@ -249,10 +249,10 @@ class _TileLook {
   double get barRadius => expressive ? 4 : 3;
 }
 
-/// A tile's card in the Expressive design: its corners spring in a little
-/// while it is held down, and back when it is let go.
-class _SpringTileCard extends StatefulWidget {
-  const _SpringTileCard({
+/// A card of the Expressive design, a tile's or the lesson's: its corners
+/// spring in a little while it is held down, and back when it is let go.
+class _SpringCard extends StatefulWidget {
+  const _SpringCard({
     required this.child,
     required this.padding,
     this.background,
@@ -269,10 +269,10 @@ class _SpringTileCard extends StatefulWidget {
   final Key materialKey;
 
   @override
-  State<_SpringTileCard> createState() => _SpringTileCardState();
+  State<_SpringCard> createState() => _SpringCardState();
 }
 
-class _SpringTileCardState extends State<_SpringTileCard>
+class _SpringCardState extends State<_SpringCard>
     with SingleTickerProviderStateMixin {
   /// 0 at rest, 1 held down; past them a little as the spring overshoots.
   late final AnimationController _press = AnimationController.unbounded(

@@ -56,83 +56,111 @@ class _GlassHeading extends StatelessWidget {
     final noteStyle = theme.textTheme.bodySmall?.copyWith(color: muted);
     // With large text the note goes under the title, which keeps its room.
     final noteUnder = note != null && _glassLargeText(context);
-    final row = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Row(
-        children: [
-          Container(
-            width: 26,
-            height: 26,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: _GlassTones.of(context, tone),
-              borderRadius: BorderRadius.circular(7),
-            ),
-            child: AppIcon(icon, size: 16, color: Colors.white),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text.rich(
-              TextSpan(
-                text: text,
-                children: [
-                  if (count != null)
-                    TextSpan(
-                      text: ' · $count',
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        color: muted,
-                        fontWeight: FontWeight.w500,
-                      ),
+    final titleStyle = theme.textTheme.titleLarge?.copyWith(
+      fontSize: 20,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -0.3,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final noteWidth = note == null || noteUnder
+            ? 0.0
+            : 8 +
+                  math.min(
+                    _textWidth(context, note!, noteStyle ?? const TextStyle()),
+                    MediaQuery.sizeOf(context).width * 0.4,
+                  );
+        final fit = _headingFit(
+          context,
+          text: text,
+          style: titleStyle,
+          room: constraints.maxWidth - 8 - 34 - noteWidth,
+          hasAll: onAll != null,
+          // A compact TextButton: 56 wide at least (Material's 64 less
+          // 8), and 10 of padding before its text.
+          allExtra: 10,
+          allMin: 56,
+        );
+        final row = Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Row(
+            children: [
+              Container(
+                width: 26,
+                height: 26,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: _GlassTones.of(context, tone),
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                child: AppIcon(icon, size: 16, color: Colors.white),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    text: text,
+                    children: [
+                      if (count != null)
+                        TextSpan(
+                          text: ' · $count',
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: muted,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                    ],
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: fit.style,
+                ),
+              ),
+              if (note != null && !noteUnder) ...[
+                const SizedBox(width: 8),
+                // At the end of the row, in at most two fifths of it.
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width * 0.4,
+                  ),
+                  child: Text(
+                    note!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: noteStyle,
+                  ),
+                ),
+              ],
+              if (onAll != null && fit.compact)
+                _compactAll(context, onAll!)
+              else if (onAll != null)
+                TextButton(
+                  onPressed: onAll,
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsetsDirectional.only(
+                      start: 10,
+                      end: 0,
                     ),
-                ],
-              ),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.3,
-              ),
-            ),
+                  ),
+                  child: Text(context.tr('all')),
+                ),
+            ],
           ),
-          if (note != null && !noteUnder) ...[
-            const SizedBox(width: 8),
-            // At the end of the row, in at most two fifths of it.
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: MediaQuery.sizeOf(context).width * 0.4,
-              ),
-              child: Text(
-                note!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.end,
-                style: noteStyle,
-              ),
+        );
+        if (!noteUnder) return row;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            row,
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 38, top: 2),
+              child: Text(note!, style: noteStyle),
             ),
           ],
-          if (onAll != null)
-            TextButton(
-              onPressed: onAll,
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsetsDirectional.only(start: 10, end: 0),
-              ),
-              child: Text(context.tr('all')),
-            ),
-        ],
-      ),
-    );
-    if (!noteUnder) return row;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        row,
-        Padding(
-          padding: const EdgeInsetsDirectional.only(start: 38, top: 2),
-          child: Text(note!, style: noteStyle),
-        ),
-      ],
+        );
+      },
     );
   }
 }

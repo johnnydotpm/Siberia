@@ -339,18 +339,25 @@ class _TodayEvents extends StatelessWidget {
               return _TodayRow(
                 leading: SizedBox(
                   width: 40,
+                  // Smaller with large text rather than "1" over "0".
                   child: Column(
                     children: [
-                      Text(
-                        _shortWeekday(context, item.date).toUpperCase(),
-                        maxLines: 1,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: red,
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          _shortWeekday(context, item.date).toUpperCase(),
+                          maxLines: 1,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: red,
+                          ),
                         ),
                       ),
-                      Text('${item.date.day}', style: dayStyle),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('${item.date.day}', style: dayStyle),
+                      ),
                     ],
                   ),
                 ),

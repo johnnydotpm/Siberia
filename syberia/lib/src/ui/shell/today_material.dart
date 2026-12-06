@@ -30,6 +30,45 @@ ShapeBorder _blockShape((Color, Color) tone) => switch (tone) {
   _ => ExpressiveShapes.circle,
 };
 
+/// A heading's title in [room], beside its "All" of [allExtra] points
+/// more than its text: whether "All" gives way to its chevron alone, as
+/// the title's longest word would not fit beside it, and the title's style,
+/// smaller rather than broken inside a word.
+({TextStyle? style, bool compact}) _headingFit(
+  BuildContext context, {
+  required String text,
+  required TextStyle? style,
+  required double room,
+  required bool hasAll,
+  required double allExtra,
+  double allMin = 0,
+}) {
+  if (!hasAll) {
+    return (style: _fitWords(context, text, style, room), compact: false);
+  }
+  final all = math.max(
+    allMin,
+    _textWidth(
+          context,
+          context.tr('all'),
+          Theme.of(context).textTheme.labelLarge ?? const TextStyle(),
+        ) +
+        allExtra,
+  );
+  final beside = _fitWords(context, text, style, room - all);
+  if (identical(beside, style)) return (style: style, compact: false);
+  // The chevron alone: an icon button of 48 points.
+  return (style: _fitWords(context, text, style, room - 48), compact: true);
+}
+
+/// "All" as its chevron alone, for a heading short of room.
+Widget _compactAll(BuildContext context, VoidCallback onAll) => IconButton(
+  onPressed: onAll,
+  tooltip: context.tr('all'),
+  color: Theme.of(context).colorScheme.primary,
+  icon: const AppIcon(Icons.chevron_right_rounded),
+);
+
 /// A block's title in the design on screen: its icon, the title, and
 /// "All" or a note on the right.
 class _TodayHeading extends StatelessWidget {
@@ -90,82 +129,109 @@ class _TodayHeading extends StatelessWidget {
         child: AppIcon(icon, size: 18, color: scheme.onPrimaryContainer),
       );
     }
-    final row = Row(
-      children: [
-        ExcludeSemantics(child: badge),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Semantics(
-            header: true,
-            child: Text.rich(
-              TextSpan(
-                text: text,
-                children: [
-                  if (count != null)
-                    TextSpan(
-                      text: ' · $count',
-                      style: TextStyle(
-                        color: muted,
-                        fontWeight: expressive ? null : FontWeight.w500,
+    final titleStyle = expressive
+        ? ExpressiveType.of(context).titleLarge
+        : theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final noteWidth = note == null || noteUnder
+            ? 0.0
+            : 8 +
+                  math.min(
+                    _textWidth(context, note!, noteStyle ?? const TextStyle()),
+                    MediaQuery.sizeOf(context).width * 0.4,
+                  );
+        final fit = _headingFit(
+          context,
+          text: text,
+          style: titleStyle,
+          // The badge and the 12 after it.
+          room: constraints.maxWidth - (expressive ? 52 : 44) - noteWidth,
+          hasAll: onAll != null,
+          // 18 of padding and the chevron of 20.
+          allExtra: 38,
+          allMin: 64,
+        );
+        final row = Row(
+          children: [
+            ExcludeSemantics(child: badge),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Semantics(
+                header: true,
+                child: Text.rich(
+                  TextSpan(
+                    text: text,
+                    children: [
+                      if (count != null)
+                        TextSpan(
+                          text: ' · $count',
+                          style: TextStyle(
+                            color: muted,
+                            fontWeight: expressive ? null : FontWeight.w500,
+                          ),
+                        ),
+                    ],
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: fit.style,
+                ),
+              ),
+            ),
+            if (note != null && !noteUnder) ...[
+              const SizedBox(width: 8),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: MediaQuery.sizeOf(context).width * 0.4,
+                ),
+                child: Text(
+                  note!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: noteStyle,
+                ),
+              ),
+            ],
+            if (onAll != null)
+              fit.compact
+                  ? _compactAll(context, onAll!)
+                  // Of the normal size, its touch target the whole 48
+                  // points.
+                  : TextButton(
+                      onPressed: onAll,
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsetsDirectional.only(
+                          start: 12,
+                          end: 6,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(context.tr('all')),
+                          const AppIcon(Icons.chevron_right_rounded, size: 20),
+                        ],
                       ),
                     ),
-                ],
+          ],
+        );
+        if (!noteUnder) return row;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            row,
+            Padding(
+              padding: EdgeInsetsDirectional.only(
+                start: expressive ? 52 : 44,
+                top: 2,
               ),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: expressive
-                  ? ExpressiveType.of(context).titleLarge
-                  : theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+              child: Text(note!, style: noteStyle),
             ),
-          ),
-        ),
-        if (note != null && !noteUnder) ...[
-          const SizedBox(width: 8),
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: MediaQuery.sizeOf(context).width * 0.4,
-            ),
-            child: Text(
-              note!,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.end,
-              style: noteStyle,
-            ),
-          ),
-        ],
-        if (onAll != null)
-          // Of the normal size, its touch target the whole 48 points.
-          TextButton(
-            onPressed: onAll,
-            style: TextButton.styleFrom(
-              padding: const EdgeInsetsDirectional.only(start: 12, end: 6),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(context.tr('all')),
-                const AppIcon(Icons.chevron_right_rounded, size: 20),
-              ],
-            ),
-          ),
-      ],
-    );
-    if (!noteUnder) return row;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        row,
-        Padding(
-          padding: EdgeInsetsDirectional.only(
-            start: expressive ? 52 : 44,
-            top: 2,
-          ),
-          child: Text(note!, style: noteStyle),
-        ),
-      ],
+          ],
+        );
+      },
     );
   }
 }
@@ -260,7 +326,7 @@ class _NowCardShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (expressive) {
-      return _SpringTileCard(
+      return _SpringCard(
         materialKey: const ValueKey('today-now-card'),
         background: background,
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),

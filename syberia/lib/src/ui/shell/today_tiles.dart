@@ -462,12 +462,15 @@ Color _tileMuted(BuildContext context) =>
     Theme.of(context).colorScheme.onSurfaceVariant;
 
 /// The small line naming what a tile shows.
-Widget _tileLabel(BuildContext context, String text, {Color? color}) => Text(
-  text,
-  maxLines: 2,
-  overflow: TextOverflow.ellipsis,
-  style: _TileLook.of(context).label(color ?? _tileMuted(context)),
-);
+/// Smaller rather than broken inside a word on a narrow tile.
+Widget _tileLabel(BuildContext context, String text, {Color? color}) =>
+    _WholeWords(
+      text,
+      maxLines: 2,
+      style: _TileLook.of(context)
+          .label(color ?? _tileMuted(context))
+          ?.copyWith(overflow: TextOverflow.ellipsis),
+    );
 
 /// A figure that counts its way to a new value: the number and how it is
 /// written.
@@ -503,11 +506,12 @@ Widget _tileValue(
   );
 }
 
-Widget _tileCaption(BuildContext context, String text) => Text(
+Widget _tileCaption(BuildContext context, String text) => _WholeWords(
   text,
   maxLines: 2,
-  overflow: TextOverflow.ellipsis,
-  style: _TileLook.of(context).caption(_tileMuted(context)),
+  style: _TileLook.of(context)
+      .caption(_tileMuted(context))
+      ?.copyWith(overflow: TextOverflow.ellipsis),
 );
 
 /// The heading of a large tile: what it shows and its figure, a note at the
@@ -571,11 +575,10 @@ class _SmallTile extends StatelessWidget {
     final colors = look.colors;
     final text = tone?.text ?? colors.onSurface;
     final muted = tone?.muted ?? colors.onSurfaceVariant;
-    final labelText = Text(
+    final labelText = _WholeWords(
       label,
       maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      style: look.label(muted),
+      style: look.label(muted)?.copyWith(overflow: TextOverflow.ellipsis),
     );
     return look.card(
       tone: tone,
@@ -596,11 +599,12 @@ class _SmallTile extends StatelessWidget {
           if (below != null) ...[const SizedBox(height: 6), below!],
           if (caption != null) ...[
             const SizedBox(height: 6),
-            Text(
+            _WholeWords(
               caption!,
               maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: look.caption(muted),
+              style: look
+                  .caption(muted)
+                  ?.copyWith(overflow: TextOverflow.ellipsis),
             ),
           ],
         ],
