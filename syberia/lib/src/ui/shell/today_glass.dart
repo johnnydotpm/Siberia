@@ -85,16 +85,7 @@ class _GlassHeading extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Row(
             children: [
-              Container(
-                width: 26,
-                height: 26,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: _GlassTones.of(context, tone),
-                  borderRadius: BorderRadius.circular(7),
-                ),
-                child: AppIcon(icon, size: 16, color: Colors.white),
-              ),
+              _blockBadge(context, icon, tone),
               const SizedBox(width: 8),
               Expanded(
                 child: Text.rich(

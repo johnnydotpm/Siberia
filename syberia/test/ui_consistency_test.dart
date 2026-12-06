@@ -307,8 +307,14 @@ void main() {
     // A message opens on a page of its own, not a sheet.
     controller.selectTab(9);
     await tester.pumpAndSettle();
+    // On a phone the Today row opens Today arranged, and Add its gallery.
     await tester.tap(find.byKey(const ValueKey('settings-today-screen')));
-    await check('Today layout');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('today-add')));
+    await check('Today gallery');
+    await tester.tap(find.byKey(const ValueKey('today-done')));
+    controller.selectTab(9);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('settings-short-names')));
     await check('short names');
     await tester.tap(find.byKey(const ValueKey('settings-profile')));
@@ -417,7 +423,12 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('settings-language')));
     styles['language'] = await title('Language');
     await tester.tap(find.byKey(const ValueKey('settings-today-screen')));
-    styles['today'] = await title('Today screen');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('today-edit-tile-grades')));
+    styles['tile sizes'] = await title('Average grade');
+    await tester.tap(find.byKey(const ValueKey('today-done')));
+    controller.selectTab(9);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('settings-timetable')));
     styles['timetable'] = await title('Timetable style');
     await tester.tap(find.byKey(const ValueKey('settings-profile')));

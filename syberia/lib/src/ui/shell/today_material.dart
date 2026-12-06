@@ -30,6 +30,45 @@ ShapeBorder _blockShape((Color, Color) tone) => switch (tone) {
   _ => ExpressiveShapes.circle,
 };
 
+/// A block's icon as its heading has it: on a square of its colour in
+/// glass, on a container of its own tone in Classic, and on its own shape
+/// in Expressive.
+Widget _blockBadge(BuildContext context, IconData icon, (Color, Color) tone) {
+  switch (_TodayLook.of(context)) {
+    case _TodayLook.glass:
+      return Container(
+        width: 26,
+        height: 26,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: _GlassTones.of(context, tone),
+          borderRadius: BorderRadius.circular(7),
+        ),
+        child: AppIcon(icon, size: 16, color: Colors.white),
+      );
+    case _TodayLook.classic:
+      final scheme = _blockScheme(context, tone);
+      return Container(
+        width: 32,
+        height: 32,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: scheme.primaryContainer,
+          borderRadius: BorderRadius.circular(Corners.small),
+        ),
+        child: AppIcon(icon, size: 18, color: scheme.onPrimaryContainer),
+      );
+    case _TodayLook.expressive:
+      final colors = Theme.of(context).colorScheme;
+      return ShapeBadge(
+        shape: _blockShape(tone),
+        size: 40,
+        color: colors.secondaryContainer,
+        child: AppIcon(icon, size: 22, color: colors.onSecondaryContainer),
+      );
+  }
+}
+
 /// A heading's title in [room], beside its "All" of [allExtra] points
 /// more than its text: whether "All" gives way to its chevron alone, as
 /// the title's longest word would not fit beside it, and the title's style,
@@ -108,27 +147,7 @@ class _TodayHeading extends StatelessWidget {
     final noteStyle = theme.textTheme.bodySmall?.copyWith(color: muted);
     // With large text the note goes under the title, which keeps its room.
     final noteUnder = note != null && _glassLargeText(context);
-    final Widget badge;
-    if (expressive) {
-      badge = ShapeBadge(
-        shape: _blockShape(tone),
-        size: 40,
-        color: colors.secondaryContainer,
-        child: AppIcon(icon, size: 22, color: colors.onSecondaryContainer),
-      );
-    } else {
-      final scheme = _blockScheme(context, tone);
-      badge = Container(
-        width: 32,
-        height: 32,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: scheme.primaryContainer,
-          borderRadius: BorderRadius.circular(Corners.small),
-        ),
-        child: AppIcon(icon, size: 18, color: scheme.onPrimaryContainer),
-      );
-    }
+    final badge = _blockBadge(context, icon, tone);
     final titleStyle = expressive
         ? ExpressiveType.of(context).titleLarge
         : theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700);

@@ -1,7 +1,7 @@
 part of '../app_shell.dart';
 
-/// Whether the glass Today is being arranged. It holds no switch where
-/// Today cannot be arranged: in the other designs and on a wide screen.
+/// Whether Today is being arranged. It holds no switch where Today cannot
+/// be arranged: on a wide screen.
 class _TodayEditScope extends InheritedNotifier<ValueNotifier<bool>> {
   const _TodayEditScope({
     required ValueNotifier<bool>? editing,
@@ -63,8 +63,6 @@ LuckyNumber? _todayLuckyNumber(AppController controller, DateTime now) {
   return null;
 }
 
-const double _tileRadius = 22;
-const double _barRadius = 18;
 const double _tileGap = 12;
 
 /// How far past the middle of the grid, and into the next row, the carried
@@ -90,6 +88,295 @@ final _landingSize = SpringDescription.withDurationAndBounce(
   duration: const Duration(milliseconds: 350),
 );
 
+/// How edit mode looks in the design on screen. Glass draws it as Control
+/// Center does: «−» and corners of glass, and edges that blink. Classic and
+/// Expressive draw the same flat, by Material's rules, with no glass.
+class _EditLook {
+  _EditLook._(this.look, this.theme, this.tileRadius);
+
+  factory _EditLook.of(BuildContext context) {
+    final tiles = _TileLook.of(context);
+    return _EditLook._(tiles.look, tiles.theme, tiles.radius);
+  }
+
+  final _TodayLook look;
+  final ThemeData theme;
+
+  /// The corner of a tile, as Today's tiles have it.
+  final double tileRadius;
+
+  bool get glass => look == _TodayLook.glass;
+  bool get expressive => look == _TodayLook.expressive;
+  ColorScheme get colors => theme.colorScheme;
+
+  /// The corner of a large block folded into a bar.
+  double get barRadius => switch (look) {
+    _TodayLook.glass => 18,
+    _TodayLook.classic => 14,
+    _TodayLook.expressive => Corners.extraLarge,
+  };
+
+  /// The corner of a list of blocks in the gallery.
+  double get groupRadius => switch (look) {
+    _TodayLook.glass => 16,
+    _TodayLook.classic => 14,
+    _TodayLook.expressive => Corners.largeIncreased,
+  };
+
+  /// How far around the «−» a tap still counts: 44 points in all, as iOS
+  /// asks, or 48, as Material does.
+  double get removePad => glass ? GlassCircleButton.hitPad : 11;
+
+  /// The blinking edge around a card of [radius]; only glass has one.
+  Widget? rim(double radius) => glass ? GlassBlinkRim(radius: radius) : null;
+
+  /// Whether what is lifted tilts a little, as on the Home Screen.
+  bool get tilts => glass;
+
+  /// How much larger what is lifted gets.
+  double get lift => glass ? 0.06 : 0.04;
+
+  /// The shadow of what is lifted, [up] from 0 to 1: soft and wide in
+  /// glass, Material's fourth level of elevation in the other designs.
+  List<BoxShadow> liftShadow(double up) {
+    if (up <= 0) return const [];
+    if (glass) {
+      final dark = theme.brightness == Brightness.dark;
+      return [
+        BoxShadow(
+          color: Colors.black.withValues(alpha: (dark ? 0.6 : 0.22) * up),
+          blurRadius: 44 * up,
+          offset: Offset(0, 22 * up),
+        ),
+      ];
+    }
+    return _elevation(up);
+  }
+
+  /// The shadow under a tile being stretched.
+  List<BoxShadow> get stretchShadow {
+    if (!glass) return _elevation(1);
+    final dark = theme.brightness == Brightness.dark;
+    return [
+      BoxShadow(
+        color: Colors.black.withValues(alpha: dark ? 0.55 : 0.14),
+        blurRadius: 30,
+        offset: const Offset(0, 14),
+      ),
+    ];
+  }
+
+  static List<BoxShadow> _elevation(double up) => [
+    BoxShadow(
+      color: Colors.black.withValues(alpha: 0.3 * up),
+      blurRadius: 3 * up,
+      offset: Offset(0, 2 * up),
+    ),
+    BoxShadow(
+      color: Colors.black.withValues(alpha: 0.15 * up),
+      blurRadius: 10 * up,
+      spreadRadius: 4 * up,
+      offset: Offset(0, 6 * up),
+    ),
+  ];
+
+  /// The «−» that takes [label] away.
+  Widget remove({
+    required Key key,
+    required String label,
+    required Color over,
+    required VoidCallback onPressed,
+  }) => glass
+      ? GlassCircleButton(
+          key: key,
+          icon: Icons.remove_rounded,
+          label: label,
+          over: over,
+          onPressed: onPressed,
+        )
+      : _FlatRemove(
+          key: key,
+          label: label,
+          pad: removePad,
+          onPressed: onPressed,
+        );
+
+  /// The handle on a tile's corner; [active] while it is pulled.
+  Widget corner({required bool active, required Color over}) => glass
+      ? GlassCornerHandle(active: active, over: over)
+      : SizedBox.square(
+          dimension: GlassCornerHandle.box,
+          child: CustomPaint(
+            painter: _CornerArc(
+              radius: tileRadius,
+              color: active ? colors.primary : colors.onSurfaceVariant,
+            ),
+          ),
+        );
+
+  /// The button that opens the gallery.
+  Widget add({
+    required Key key,
+    required String label,
+    required VoidCallback onPressed,
+  }) => glass
+      ? GlassCapsuleButton(key: key, label: label, onPressed: onPressed)
+      : _FlatAdd(buttonKey: key, label: label, onPressed: onPressed);
+
+  /// A small panel over the page, as the size of a tile being stretched.
+  Widget panel({required Key key, required Widget child}) => glass
+      ? GlassPanel(key: key, radius: 20, child: child)
+      : Material(
+          key: key,
+          color: colors.surfaceContainerHigh,
+          elevation: 3,
+          shape: const StadiumBorder(),
+          child: child,
+        );
+}
+
+/// The «−» of the Material designs: a tonal circle, ringed in the page's
+/// colour where it stands over a card of the same tone.
+class _FlatRemove extends StatelessWidget {
+  const _FlatRemove({
+    required this.label,
+    required this.pad,
+    required this.onPressed,
+    super.key,
+  });
+
+  final String label;
+  final double pad;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onPressed,
+        child: Padding(
+          padding: EdgeInsets.all(pad),
+          child: Container(
+            width: 26,
+            height: 26,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: colors.secondaryContainer,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: theme.scaffoldBackgroundColor,
+                width: 2,
+              ),
+            ),
+            child: AppIcon(
+              Icons.remove_rounded,
+              size: 18,
+              color: colors.onSecondaryContainer,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The corner handle of the Material designs: a thick stroke along the
+/// tile's corner, just outside it, with the corner's radius.
+class _CornerArc extends CustomPainter {
+  const _CornerArc({required this.radius, required this.color});
+
+  final double radius;
+  final Color color;
+
+  static const double _width = 6;
+  static const double _gap = 3;
+  static const double _run = 6;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // The tile's edges cross the box [GlassCornerHandle.overhang] from its
+    // far sides.
+    final edge = size.width - GlassCornerHandle.overhang;
+    final centre = Offset(edge - radius, edge - radius);
+    final arc = radius + _gap + _width / 2;
+    final path = Path()
+      ..moveTo(centre.dx + arc, centre.dy - _run)
+      ..lineTo(centre.dx + arc, centre.dy)
+      ..arcTo(
+        Rect.fromCircle(center: centre, radius: arc),
+        0,
+        math.pi / 2,
+        false,
+      )
+      ..lineTo(centre.dx - _run, centre.dy + arc);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = _width
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_CornerArc oldDelegate) =>
+      oldDelegate.radius != radius || oldDelegate.color != color;
+}
+
+/// The Add of the Material designs: an extended floating action button,
+/// taller and in two lines with large text rather than past its edges.
+class _FlatAdd extends StatelessWidget {
+  const _FlatAdd({
+    required this.buttonKey,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final Key buttonKey;
+  final String label;
+  final VoidCallback onPressed;
+
+  /// The button's padding, its icon and the space after it.
+  static const double _around = 16 + 24 + 8 + 20;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => FloatingActionButtonTheme(
+      data: FloatingActionButtonTheme.of(context).copyWith(
+        extendedSizeConstraints: const BoxConstraints(
+          minWidth: 80,
+          minHeight: 56,
+        ),
+        extendedPadding: const EdgeInsetsDirectional.fromSTEB(16, 8, 20, 8),
+      ),
+      child: FloatingActionButton.extended(
+        key: buttonKey,
+        heroTag: null,
+        onPressed: onPressed,
+        icon: const AppIcon(Icons.add_rounded),
+        label: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: math.max(0, constraints.maxWidth - _around),
+          ),
+          child: Text(
+            label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 /// What was let go, flying from where it was let go to its place; both
 /// in the overlay it is drawn in.
 class _Landing {
@@ -113,10 +400,11 @@ class _Landing {
   Rect? to;
 }
 
-/// The glass Today being arranged, as Control Center is: every tile and
-/// block with a «−» to take it away, the tiles with a corner to change
-/// their size, the large blocks folded into bars. A tile or a bar held for
-/// a moment follows the finger to its new place.
+/// Today being arranged, as Control Center is: every tile and block with a
+/// «−» to take it away, the tiles with a corner to change their size, the
+/// large blocks folded into bars. A tile or a bar held for a moment follows
+/// the finger to its new place. Each design draws it its own way, as
+/// [_EditLook] says.
 class _TodayEditor extends StatefulWidget {
   const _TodayEditor(this.controller);
   final AppController controller;
@@ -578,6 +866,7 @@ class _TodayEditorState extends State<_TodayEditor> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final look = _EditLook.of(context);
     final now = DateTime.now();
     final anchor = _anchor;
     final blocks = _shownBlocks(anchor);
@@ -589,88 +878,92 @@ class _TodayEditorState extends State<_TodayEditor> {
         else
           _blockEntry(context, block, blocks),
     ];
+    final page = OverlayPortal(
+      controller: _landingPortal,
+      overlayChildBuilder: _landingCopy,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          GestureDetector(
+            // A tap on nothing in particular is done, as on the Home
+            // Screen.
+            behavior: HitTestBehavior.opaque,
+            onTap: _done,
+            child: _PageList(
+              padding: const EdgeInsets.fromLTRB(
+                _Space.page,
+                _Space.page,
+                _Space.page,
+                _Space.page + 74,
+              ),
+              children: [
+                Text(
+                  context.tr('todayEditHint'),
+                  key: const ValueKey('today-edit-hint'),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontSize: look.glass ? 15 : null,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Column(
+                  key: _area,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: _spaced(entries, 14),
+                ),
+              ],
+            ),
+          ),
+          Positioned(
+            left: _Space.page,
+            right: _Space.page,
+            // Material keeps its floating button 16 from the edge.
+            bottom: insets.bottom + (look.glass ? 12 : 16),
+            child: Center(
+              child: look.add(
+                key: const ValueKey('today-add'),
+                label: context.tr('todayAdd'),
+                onPressed: () => _showTodayGallery(context, controller),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _done();
       },
-      child: GlassBlinkScope(
-        child: OverlayPortal(
-          controller: _landingPortal,
-          overlayChildBuilder: _landingCopy,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              GestureDetector(
-                // A tap on nothing in particular is done, as on the Home
-                // Screen.
-                behavior: HitTestBehavior.opaque,
-                onTap: _done,
-                child: _PageList(
-                  padding: const EdgeInsets.fromLTRB(
-                    _Space.page,
-                    _Space.page,
-                    _Space.page,
-                    _Space.page + 74,
-                  ),
-                  children: [
-                    Text(
-                      context.tr('todayEditHint'),
-                      key: const ValueKey('today-edit-hint'),
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontSize: 15,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    Column(
-                      key: _area,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: _spaced(entries, 14),
-                    ),
-                  ],
-                ),
-              ),
-              Positioned(
-                left: _Space.page,
-                right: _Space.page,
-                bottom: insets.bottom + 12,
-                child: Center(
-                  child: GlassCapsuleButton(
-                    key: const ValueKey('today-add'),
-                    label: context.tr('todayAdd'),
-                    onPressed: () => _showTodayGallery(context, controller),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+      // Only glass has edges that blink.
+      child: look.glass ? GlassBlinkScope(child: page) : page,
     );
   }
 
-  Widget _removeButton(String id, String name, VoidCallback onPressed) =>
-      Positioned(
-        left: -8 - GlassCircleButton.hitPad,
-        top: -8 - GlassCircleButton.hitPad,
-        child: _Appear(
-          quick: true,
-          child: GlassCircleButton(
-            key: ValueKey('today-remove-$id'),
-            icon: Icons.remove_rounded,
-            label: context.trArgs('todayRemoveItem', {'name': name}),
-            // Most of it lies on the card, and the rest on a page of nearly
-            // the same colour, so it need not read the page: dozens of them
-            // sit on the screen at once.
-            over: _glassCardColor(context),
-            onPressed: () {
-              HapticFeedback.lightImpact();
-              onPressed();
-            },
-          ),
-        ),
-      );
+  Widget _removeButton(
+    _EditLook look,
+    String id,
+    String name,
+    VoidCallback onPressed,
+  ) => Positioned(
+    left: -8 - look.removePad,
+    top: -8 - look.removePad,
+    child: _Appear(
+      quick: true,
+      child: look.remove(
+        key: ValueKey('today-remove-$id'),
+        label: context.trArgs('todayRemoveItem', {'name': name}),
+        // Most of it lies on the card, and the rest on a page of nearly
+        // the same colour, so it need not read the page: dozens of them
+        // sit on the screen at once.
+        over: _glassCardColor(context),
+        onPressed: () {
+          HapticFeedback.lightImpact();
+          onPressed();
+        },
+      ),
+    ),
+  );
 
   /// A large block folded into a bar.
   Widget _blockEntry(
@@ -678,6 +971,8 @@ class _TodayEditorState extends State<_TodayEditor> {
     TodayBlock block,
     List<TodayBlock> order,
   ) {
+    final look = _EditLook.of(context);
+    final radius = look.barRadius;
     final name = context.tr(_todayBlockLabel(block));
     final bar = _FoldedBlock(
       block,
@@ -688,9 +983,10 @@ class _TodayEditorState extends State<_TodayEditor> {
       fit: StackFit.passthrough,
       children: [
         bar,
-        const GlassBlinkRim(radius: _barRadius),
+        ?look.rim(radius),
         if (_still)
           _removeButton(
+            look,
             'block-${block.name}',
             name,
             () => controller.removeTodayBlock(block),
@@ -711,17 +1007,17 @@ class _TodayEditorState extends State<_TodayEditor> {
             delay: const Duration(milliseconds: 200),
             feedback: _Lifted(
               size: () => _carriedSize,
-              radius: _barRadius,
+              radius: radius,
               tilt: false,
               child: _FoldedBlock(block),
             ),
-            childWhenDragging: _Left(radius: _barRadius, child: bar),
+            childWhenDragging: _Left(radius: radius, child: bar),
             onDragStarted: () => _carry(block, blocks: [...order]),
             onDragEnd: (details) => _letGo(
               block,
               details,
               card: _FoldedBlock(block),
-              radius: _barRadius,
+              radius: radius,
               tilt: false,
             ),
             // Holding a bar is not done.
@@ -853,6 +1149,8 @@ class _TodayEditorState extends State<_TodayEditor> {
     required bool oneColumn,
   }) {
     final tile = item.tile;
+    final look = _EditLook.of(context);
+    final radius = look.tileRadius;
     final name = context.tr(_todayTileLabel(tile));
     final stretch = _stretch;
     final Widget body;
@@ -873,9 +1171,10 @@ class _TodayEditorState extends State<_TodayEditor> {
         fit: StackFit.passthrough,
         children: [
           card,
-          const GlassBlinkRim(radius: _tileRadius),
+          ?look.rim(radius),
           if (_still) ...[
             _removeButton(
+              look,
               'tile-${tile.name}',
               name,
               () => controller.removeTodayTile(tile),
@@ -888,7 +1187,7 @@ class _TodayEditorState extends State<_TodayEditor> {
                 bottom: -GlassCornerHandle.overhang,
                 child: _Appear(
                   quick: true,
-                  child: _handle(tile, item.size, name),
+                  child: _handle(look, tile, item.size, name),
                 ),
               ),
           ],
@@ -899,7 +1198,7 @@ class _TodayEditorState extends State<_TodayEditor> {
         delay: const Duration(milliseconds: 200),
         feedback: _Lifted(
           size: () => _carriedSize,
-          radius: _tileRadius,
+          radius: radius,
           child: _todayTile(
             context,
             facts,
@@ -911,7 +1210,7 @@ class _TodayEditorState extends State<_TodayEditor> {
         // The wells under it show where it will stand; with large text
         // there are none, and it has a well of its own.
         childWhenDragging: _Left(
-          radius: _tileRadius,
+          radius: radius,
           filled: oneColumn,
           child: card,
         ),
@@ -926,7 +1225,7 @@ class _TodayEditorState extends State<_TodayEditor> {
             key: const ValueKey('today-landed'),
             onTap: () {},
           ),
-          radius: _tileRadius,
+          radius: radius,
         ),
         child: adorned,
       );
@@ -942,6 +1241,7 @@ class _TodayEditorState extends State<_TodayEditor> {
   /// while it moves to the stretched copy and back, or the finger on it
   /// would be dropped.
   Widget _handle(
+    _EditLook look,
     TodayTile tile,
     TileSize size,
     String name, {
@@ -966,10 +1266,7 @@ class _TodayEditorState extends State<_TodayEditor> {
               ..onCancel = _stretchEnd,
           ),
         },
-        child: GlassCornerHandle(
-          active: active,
-          over: _glassCardColor(context),
-        ),
+        child: look.corner(active: active, over: _glassCardColor(context)),
       ),
     ),
   );
@@ -983,7 +1280,8 @@ class _TodayEditorState extends State<_TodayEditor> {
     _Stretch stretch,
     _TileItem item,
   ) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final look = _EditLook.of(context);
+    final radius = look.tileRadius;
     final calm = MediaQuery.disableAnimationsOf(context);
     final shown = stretch.sizeOf(stretch.to);
     return _SpringRect(
@@ -998,18 +1296,12 @@ class _TodayEditorState extends State<_TodayEditor> {
             DecoratedBox(
               decoration: BoxDecoration(
                 color: _glassCardColor(context),
-                borderRadius: BorderRadius.circular(_tileRadius),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: dark ? 0.55 : 0.14),
-                    blurRadius: 30,
-                    offset: const Offset(0, 14),
-                  ),
-                ],
+                borderRadius: BorderRadius.circular(radius),
+                boxShadow: look.stretchShadow,
               ),
             ),
             ClipRRect(
-              borderRadius: BorderRadius.circular(_tileRadius),
+              borderRadius: BorderRadius.circular(radius),
               child: AnimatedSwitcher(
                 duration: calm
                     ? Duration.zero
@@ -1035,11 +1327,12 @@ class _TodayEditorState extends State<_TodayEditor> {
                 ),
               ),
             ),
-            const GlassBlinkRim(radius: _tileRadius),
+            ?look.rim(radius),
             Positioned(
               right: -GlassCornerHandle.overhang,
               bottom: -GlassCornerHandle.overhang,
               child: _handle(
+                look,
                 item.tile,
                 stretch.from,
                 context.tr(_todayTileLabel(item.tile)),
@@ -1624,15 +1917,13 @@ class _LiftedState extends State<_Lifted> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final look = _EditLook.of(context);
     final radius = widget.radius;
+    final tilt = widget.tilt && look.tilts;
     final body = Stack(
       clipBehavior: Clip.none,
       fit: StackFit.passthrough,
-      children: [
-        widget.child,
-        GlassBlinkRim(radius: radius),
-      ],
+      children: [widget.child, ?look.rim(radius)],
     );
     return Material(
       type: MaterialType.transparency,
@@ -1641,27 +1932,17 @@ class _LiftedState extends State<_Lifted> with SingleTickerProviderStateMixin {
         child: body,
         builder: (context, body) {
           final up = _up.value;
-          final shade = up.clamp(0.0, 1.0);
           return Transform.rotate(
-            angle: widget.tilt ? up * 3 * math.pi / 180 : 0,
+            angle: tilt ? up * 3 * math.pi / 180 : 0,
             child: Transform.scale(
               key: const ValueKey('today-lift'),
-              scale: 1 + 0.06 * up,
+              scale: 1 + look.lift * up,
               child: SizedBox.fromSize(
                 size: widget.size(),
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(radius),
-                    boxShadow: [
-                      if (shade > 0)
-                        BoxShadow(
-                          color: Colors.black.withValues(
-                            alpha: (dark ? 0.6 : 0.22) * shade,
-                          ),
-                          blurRadius: 44 * shade,
-                          offset: Offset(0, 22 * shade),
-                        ),
-                    ],
+                    boxShadow: look.liftShadow(up.clamp(0.0, 1.0)),
                   ),
                   child: body,
                 ),
@@ -1714,12 +1995,14 @@ class _FreeWell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = theme.colorScheme.onSurfaceVariant;
+    final look = _EditLook.of(context);
+    final colors = theme.colorScheme;
+    final color = colors.onSurfaceVariant;
     final label = this.label;
     final well = Container(
       decoration: BoxDecoration(
         color: _wellColor(context),
-        borderRadius: BorderRadius.circular(_tileRadius),
+        borderRadius: BorderRadius.circular(look.tileRadius),
       ),
       child: label == null
           ? null
@@ -1733,17 +2016,23 @@ class _FreeWell extends StatelessWidget {
                       width: 34,
                       height: 34,
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.surface.withValues(alpha: 0.6),
+                        color: look.glass
+                            ? colors.surface.withValues(alpha: 0.6)
+                            : colors.secondaryContainer,
                         shape: BoxShape.circle,
                       ),
-                      child: AppIcon(Icons.add_rounded, size: 18, color: color),
+                      child: AppIcon(
+                        Icons.add_rounded,
+                        size: 18,
+                        color: look.glass ? color : colors.onSecondaryContainer,
+                      ),
                     ),
                     const SizedBox(height: 6),
                     Text(
                       label,
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        fontSize: 13,
+                        fontSize: look.glass ? 13 : null,
                         color: color,
                       ),
                     ),
@@ -1768,39 +2057,34 @@ class _FoldedBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final look = _EditLook.of(context);
+    // As the block's heading has it, in Material.
+    final style = switch (look.look) {
+      _TodayLook.glass => theme.textTheme.titleMedium?.copyWith(
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
+      ),
+      _TodayLook.classic => theme.textTheme.titleMedium?.copyWith(
+        fontWeight: FontWeight.w700,
+      ),
+      _TodayLook.expressive => ExpressiveType.of(context).titleLarge,
+    };
     return Container(
-      constraints: const BoxConstraints(minHeight: 56),
+      constraints: BoxConstraints(minHeight: look.expressive ? 64 : 56),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: BoxDecoration(
         color: _glassCardColor(context),
-        borderRadius: BorderRadius.circular(_barRadius),
+        borderRadius: BorderRadius.circular(look.barRadius),
       ),
       child: Row(
         children: [
-          Container(
-            width: 26,
-            height: 26,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: _GlassTones.of(context, _todayBlockTone(block)),
-              borderRadius: BorderRadius.circular(7),
-            ),
-            child: AppIcon(
-              _todayBlockIcon(block),
-              size: 16,
-              color: Colors.white,
-            ),
-          ),
+          _blockBadge(context, _todayBlockIcon(block), _todayBlockTone(block)),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(
+            child: _WholeWords(
               context.tr(_todayBlockLabel(block)),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
+              maxLines: _glassLargeText(context) ? 3 : 2,
+              style: style?.copyWith(overflow: TextOverflow.ellipsis),
             ),
           ),
         ],
@@ -1861,10 +2145,10 @@ class _SizeChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final look = _EditLook.of(context);
     final sizes = tile.sizes;
-    return GlassPanel(
+    return look.panel(
       key: const ValueKey('today-size-chip'),
-      radius: 20,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
         child: Row(
@@ -1875,7 +2159,7 @@ class _SizeChip extends StatelessWidget {
             Text(
               context.tr(_tileSizeLabel(size)),
               style: theme.textTheme.titleSmall?.copyWith(
-                fontSize: 15,
+                fontSize: look.glass ? 15 : null,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -1886,7 +2170,7 @@ class _SizeChip extends StatelessWidget {
                 'count': '${sizes.length}',
               }),
               style: theme.textTheme.bodySmall?.copyWith(
-                fontSize: 13,
+                fontSize: look.glass ? 13 : null,
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
@@ -2024,6 +2308,7 @@ class _TodayGalleryState extends State<_TodayGallery> {
     listenable: controller,
     builder: (context, _) {
       final theme = Theme.of(context);
+      final look = _EditLook.of(context);
       final now = DateTime.now();
       final tiles = !controller.together;
       final shown = [
@@ -2078,8 +2363,9 @@ class _TodayGalleryState extends State<_TodayGallery> {
                   prefixIcon: const Icon(Icons.search_rounded),
                   isDense: true,
                   filled: true,
+                  // Material's search bar is round at its ends.
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(look.glass ? 12 : 28),
                     borderSide: BorderSide.none,
                   ),
                 ),
@@ -2142,14 +2428,22 @@ class _TodayGalleryState extends State<_TodayGallery> {
                       const SizedBox(height: 8),
                       Material(
                         color: _glassCardColor(context),
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(look.groupRadius),
                         clipBehavior: Clip.antiAlias,
                         child: Column(
                           children: [
                             for (final (index, block)
                                 in hiddenBlocks.indexed) ...[
                               if (index > 0)
-                                const Divider(height: 1, indent: 54),
+                                Divider(
+                                  height: 1,
+                                  // Under the name, past the badge.
+                                  indent: switch (look.look) {
+                                    _TodayLook.glass => 54,
+                                    _TodayLook.classic => 64,
+                                    _TodayLook.expressive => 72,
+                                  },
+                                ),
                               _GalleryBlock(
                                 block,
                                 onTap: () =>
@@ -2225,35 +2519,39 @@ class _GalleryTile extends StatelessWidget {
   }
 }
 
-/// A block in the gallery, with a green «+» to put it back.
+/// A block in the gallery, with a «+» to put it back: green in glass, as
+/// iOS has it, of the accent's tone in Material.
 class _GalleryBlock extends StatelessWidget {
   const _GalleryBlock(this.block, {required this.onTap});
   final TodayBlock block;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => ListTile(
-    key: ValueKey('today-gallery-block-${block.name}'),
-    onTap: onTap,
-    leading: Container(
-      width: 26,
-      height: 26,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: _GlassTones.of(context, _todayBlockTone(block)),
-        borderRadius: BorderRadius.circular(7),
+  Widget build(BuildContext context) {
+    final look = _EditLook.of(context);
+    final colors = look.colors;
+    return ListTile(
+      key: ValueKey('today-gallery-block-${block.name}'),
+      onTap: onTap,
+      leading: _blockBadge(
+        context,
+        _todayBlockIcon(block),
+        _todayBlockTone(block),
       ),
-      child: AppIcon(_todayBlockIcon(block), size: 16, color: Colors.white),
-    ),
-    title: Text(context.tr(_todayBlockLabel(block))),
-    trailing: Container(
-      width: 24,
-      height: 24,
-      decoration: const BoxDecoration(
-        color: Color(0xFF34C759),
-        shape: BoxShape.circle,
+      title: Text(context.tr(_todayBlockLabel(block))),
+      trailing: Container(
+        width: 24,
+        height: 24,
+        decoration: BoxDecoration(
+          color: look.glass ? const Color(0xFF34C759) : colors.primaryContainer,
+          shape: BoxShape.circle,
+        ),
+        child: AppIcon(
+          Icons.add_rounded,
+          size: 18,
+          color: look.glass ? Colors.white : colors.onPrimaryContainer,
+        ),
       ),
-      child: const AppIcon(Icons.add_rounded, size: 18, color: Colors.white),
-    ),
-  );
+    );
+  }
 }

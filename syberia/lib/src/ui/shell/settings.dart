@@ -164,7 +164,8 @@ class _Settings extends StatelessWidget {
               title: Text(context.tr('todayCustomizeSettings')),
               trailing: const _Chevron(),
               onTap: () {
-                // In glass, Today itself is arranged, as Control Center is.
+                // On a phone Today itself is arranged; a wide screen
+                // arranges it in a sheet.
                 final editing = _TodayEditScope.read(context);
                 if (editing == null) {
                   _showTodayLayoutSheet(context, controller);

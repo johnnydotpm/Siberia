@@ -8,6 +8,7 @@ import 'package:syberia/src/domain/models.dart';
 import 'package:syberia/src/state/app_controller.dart';
 import 'package:syberia/src/ui/glass/glass_controls_small.dart';
 import 'package:syberia/src/ui/glass/glass_platform.dart';
+import 'package:syberia/src/ui/glass/glass_shell.dart';
 
 final _now = DateTime.now();
 final _today = DateTime(_now.year, _now.month, _now.day);
@@ -50,20 +51,23 @@ class _Repository extends AppRepository {
 
 Finder _key(String key) => find.byKey(ValueKey(key));
 
-/// The app in the glass design, drawn by Flutter unless [backend] says.
-/// The edges of edit mode blink without end, so animations are off unless
-/// [animate].
+/// The app in [design], glass by default, drawn by Flutter unless
+/// [backend] says. The edges of glass edit mode blink without end, so
+/// animations are off unless [animate].
 Future<AppController> _pump(
   WidgetTester tester, {
+  String design = 'glass',
   GlassBackend backend = GlassBackend.rendered,
   bool animate = false,
 }) async {
   SharedPreferences.setMockInitialValues({
-    'app_design_v1': 'glass',
+    'app_design_v1': design,
     'app_locale_v1': 'en',
     'auto_sync_on_open_v1': false,
   });
-  GlassPlatform.debugSetBackend(backend);
+  GlassPlatform.debugSetBackend(
+    design == 'glass' ? backend : GlassBackend.none,
+  );
   addTearDown(() => GlassPlatform.debugSetBackend(GlassBackend.none));
   tester.view.physicalSize = const Size(420, 2400);
   tester.view.devicePixelRatio = 1;
@@ -1054,4 +1058,217 @@ void main() {
       await _done(tester, controller);
     });
   });
+  // Classic and Expressive arrange Today as glass does, drawn flat by
+  // Material's rules.
+  for (final design in const ['classic', 'expressive']) {
+    group('in $design', () {
+      testWidgets('held, Today is arranged, with no glass; Done and Back '
+          'end it', (tester) async {
+        final controller = await _pump(tester, design: design);
+        await _edit(tester);
+
+        expect(_key('today-edit-hint'), findsOneWidget);
+        expect(_key('today-done'), findsOneWidget);
+        expect(_key('sync-button'), findsNothing);
+        expect(_key('profile-button'), findsNothing);
+        expect(_key('today-edit-block-homework'), findsOneWidget);
+        expect(_key('today-edit-tile-lucky'), findsOneWidget);
+        expect(_key('today-remove-tile-grades'), findsOneWidget);
+        expect(_key('today-remove-block-homework'), findsOneWidget);
+        expect(_key('today-resize-grades'), findsOneWidget);
+        expect(tester.widget(_key('today-add')), isA<FloatingActionButton>());
+        for (final glass in const [
+          GlassCircleButton,
+          GlassCornerHandle,
+          GlassCapsuleButton,
+          GlassBlinkRim,
+          GlassBlinkScope,
+          GlassPanel,
+          BackdropFilter,
+        ]) {
+          expect(find.byType(glass), findsNothing, reason: '$glass');
+        }
+        // A «−» answers in 48 points, as Material asks.
+        expect(
+          tester.getSize(_key('today-remove-tile-grades')),
+          const Size(48, 48),
+        );
+
+        await tester.tap(_key('today-done'));
+        await tester.pumpAndSettle();
+        expect(_key('today-edit-hint'), findsNothing);
+        expect(_key('sync-button'), findsOneWidget);
+
+        await _edit(tester);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(_key('today-edit-hint'), findsNothing);
+        expect(_key('summary-grades'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await _done(tester, controller);
+      });
+
+      testWidgets('«−» takes a tile and a block away; the wells and bars '
+          'have the corners of the design', (tester) async {
+        final controller = await _pump(tester, design: design);
+        await _edit(tester);
+        await tester.tap(_key('today-remove-tile-messages'));
+        await tester.pumpAndSettle();
+        expect(controller.showsTodayTile(TodayTile.messages), isFalse);
+        await tester.tap(_key('today-remove-block-homework'));
+        await tester.pumpAndSettle();
+        expect(controller.todayLayout.shows(TodayBlock.homework), isFalse);
+
+        BorderRadiusGeometry? corner(String key) =>
+            (tester
+                        .widget<Container>(
+                          find
+                              .descendant(
+                                of: _key(key),
+                                matching: find.byType(Container),
+                              )
+                              .first,
+                        )
+                        .decoration!
+                    as BoxDecoration)
+                .borderRadius;
+        final radius = BorderRadius.circular(design == 'classic' ? 14 : 28);
+        expect(corner('today-free-0-1'), radius);
+        expect(corner('today-edit-block-events'), radius);
+        expect(tester.takeException(), isNull);
+        await _done(tester, controller);
+      });
+
+      testWidgets('a tile and a bar carried to other places stay there', (
+        tester,
+      ) async {
+        final controller = await _pump(tester, design: design);
+        await _edit(tester);
+
+        var gesture = await tester.startGesture(
+          tester.getCenter(_key('today-edit-tile-grades')),
+        );
+        await tester.pump(const Duration(milliseconds: 400));
+        await gesture.moveBy(const Offset(0, 8));
+        await tester.pump();
+        expect(_key('today-lifted'), findsOneWidget);
+        expect(_key('today-remove-tile-grades'), findsNothing);
+        await gesture.moveTo(tester.getCenter(_key('today-edit-tile-lucky')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(_order(controller).last, TodayTile.grades);
+
+        List<TodayBlock> shown() => controller.todayLayout.visible.toList();
+        gesture = await tester.startGesture(
+          tester.getCenter(_key('today-edit-block-homework')),
+        );
+        await tester.pump(const Duration(milliseconds: 400));
+        await gesture.moveBy(const Offset(0, 8));
+        await tester.pump();
+        await gesture.moveTo(
+          tester.getCenter(_key('today-edit-block-events')) +
+              const Offset(0, 20),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(
+          shown().indexOf(TodayBlock.homework),
+          greaterThan(shown().indexOf(TodayBlock.events)),
+        );
+        expect(tester.takeException(), isNull);
+        await _done(tester, controller);
+      });
+
+      testWidgets('the corner pulled out makes a tile wide, and says so', (
+        tester,
+      ) async {
+        final controller = await _pump(tester, design: design);
+        await _edit(tester);
+        final gesture = await tester.startGesture(
+          tester.getCenter(_key('today-resize-grades')),
+        );
+        await tester.pump();
+        for (var step = 0; step < 6; step++) {
+          await gesture.moveBy(const Offset(25, 0));
+          await tester.pump();
+        }
+        expect(_key('today-stretching'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: _key('today-size-chip'),
+            matching: find.text('Wide'),
+          ),
+          findsOneWidget,
+        );
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(controller.todayTiles.sizeOf(TodayTile.grades), TileSize.wide);
+        expect(tester.takeException(), isNull);
+        await _done(tester, controller);
+      });
+
+      testWidgets('the gallery puts back a tile and a block', (tester) async {
+        final controller = await _pump(tester, design: design);
+        await _edit(tester);
+        await tester.tap(_key('today-remove-tile-attendance'));
+        await tester.pumpAndSettle();
+        await tester.tap(_key('today-add'));
+        await tester.pumpAndSettle();
+        expect(_key('today-gallery'), findsOneWidget);
+        await tester.tap(_key('today-gallery-block-grades'));
+        await tester.pumpAndSettle();
+        expect(_key('today-edit-block-grades'), findsOneWidget);
+        await tester.tap(_key('today-add'));
+        await tester.pumpAndSettle();
+        await tester.tap(_key('today-gallery-tile-attendance'));
+        await tester.pumpAndSettle();
+        expect(controller.showsTodayTile(TodayTile.attendance), isTrue);
+        expect(tester.takeException(), isNull);
+        await _done(tester, controller);
+      });
+
+      testWidgets('the Today row of settings opens Today arranged on a '
+          'phone, and the sheet on a wide screen', (tester) async {
+        final controller = await _pump(tester, design: design);
+        controller.selectTab(9);
+        await tester.pumpAndSettle();
+        await tester.tap(_key('settings-today-screen'));
+        await tester.pumpAndSettle();
+        expect(controller.tabIndex, 0);
+        expect(_key('today-edit-hint'), findsOneWidget);
+        expect(_key('today-layout-sheet'), findsNothing);
+
+        await tester.tap(_key('today-done'));
+        await tester.pumpAndSettle();
+        tester.view.physicalSize = const Size(1000, 2400);
+        controller.selectTab(9);
+        await tester.pumpAndSettle();
+        await tester.tap(_key('settings-today-screen'));
+        await tester.pumpAndSettle();
+        expect(_key('today-layout-sheet'), findsOneWidget);
+        expect(_key('today-edit-hint'), findsNothing);
+        await _done(tester, controller);
+      });
+
+      testWidgets('with large text on a narrow phone nothing overflows and '
+          'Add keeps to the screen', (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final controller = await _pump(tester, design: design);
+        tester.view.physicalSize = const Size(320, 2400);
+        await tester.pumpAndSettle();
+        await _edit(tester);
+        expect(_key('today-edit-hint'), findsOneWidget);
+        final add = tester.getRect(_key('today-add'));
+        expect(add.left, greaterThanOrEqualTo(0));
+        expect(add.right, lessThanOrEqualTo(320));
+        expect(tester.takeException(), isNull);
+        await _done(tester, controller);
+      });
+    });
+  }
 }

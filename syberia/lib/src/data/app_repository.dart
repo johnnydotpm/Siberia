@@ -1277,8 +1277,7 @@ class AppRepository {
   Future<void> saveTodayLayout(TodayLayout layout) async =>
       (await _preferences).setStringList(_todayLayoutKey, layout.encode());
 
-  /// The tiles of a glass Today as the user arranged them; null until they
-  /// do.
+  /// The tiles of Today as the user arranged them; null until they do.
   Future<TodayTiles?> loadTodayTiles() async {
     final saved = (await _preferences).getStringList(_todayTilesKey);
     return saved == null ? null : TodayTiles.decode(saved);

@@ -139,7 +139,8 @@ void main() {
   testWidgets(
     'Today customisation lives in Settings and can hide and restore the lesson card',
     (tester) async {
-      tester.view.physicalSize = const Size(393, 852);
+      // On a wide screen, where Today is arranged in a sheet.
+      tester.view.physicalSize = const Size(1000, 852);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final controller = await _controller();

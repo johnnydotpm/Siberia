@@ -31,6 +31,7 @@ import 'package:flutter/rendering.dart'
         RenderBoxContainerDefaultsMixin,
         RenderProxyBox,
         RenderShiftedBox;
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -161,7 +162,7 @@ class _AppShellState extends State<AppShell> {
   /// The folder of messages open; the glass bar is titled after it.
   final _messagesFolder = ValueNotifier(_MessageFolder.inbox);
 
-  /// Whether the glass Today is being arranged.
+  /// Whether Today is being arranged.
   final _todayEditing = ValueNotifier(false);
 
   /// Everything the shell is drawn from.
@@ -299,8 +300,9 @@ class _AppShellState extends State<AppShell> {
           _pages.clear();
         }
         final current = controller.tabIndex;
-        // Today is arranged on a phone in glass, and only while it shows.
-        final canEdit = glass && !wide;
+        // Today is arranged on a phone, and only while it shows; a wide
+        // screen arranges it in a sheet.
+        final canEdit = !wide;
         final editing =
             canEdit && current == _Pages.today && _todayEditing.value;
         if (_todayEditing.value && !editing) {
@@ -505,50 +507,75 @@ class _AppShellState extends State<AppShell> {
                             child: Text(_title(context, controller.tabIndex)),
                           )
                         : Text(_title(context, controller.tabIndex)),
-                    actions: [
-                      // Writing is the messages' own action, in the bar as in
-                      // glass. Expressive keeps it beside the page's title.
-                      if (!expressive && controller.tabIndex == _messagesTab)
-                        IconButton(
-                          key: const ValueKey('messages-compose'),
-                          onPressed: () =>
-                              _showComposeMessage(context, controller),
-                          icon: const AppIcon(Icons.edit_rounded),
-                          tooltip: context.tr('newMessage'),
-                        ),
-                      // One sign of a sync: the button turns into its spinner.
-                      IconButton(
-                        key: const ValueKey('sync-button'),
-                        onPressed: controller.syncing ? null : controller.sync,
-                        icon: controller.syncing
-                            ? expressive
-                                  // Expressive's own: shapes that morph as they turn.
-                                  ? const SizedBox.square(
-                                      dimension: 28,
-                                      child: FittedBox(
-                                        child: LoadingIndicator(),
-                                      ),
+                    actions: editing
+                        ? [
+                            // Done, as glass has it: Classic's is a full-screen
+                            // dialog's text button, Expressive's a filled one.
+                            Padding(
+                              padding: const EdgeInsetsDirectional.only(end: 8),
+                              child: expressive
+                                  ? FilledButton(
+                                      key: const ValueKey('today-done'),
+                                      onPressed: () =>
+                                          _todayEditing.value = false,
+                                      child: Text(context.tr('timeDone')),
                                     )
-                                  : const SizedBox.square(
-                                      dimension: 18,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    )
-                            : const AppIcon(Icons.sync_rounded),
-                        tooltip: context.tr('sync'),
-                      ),
-                      IconButton(
-                        key: const ValueKey('profile-button'),
-                        tooltip: context.tr('profiles'),
-                        onPressed: () => _showProfiles(context, controller),
-                        icon: _OpenProfileSign(
-                          controller,
-                          radius: 15,
-                          news: controller.otherProfilesHaveNews,
-                        ),
-                      ),
-                    ],
+                                  : TextButton(
+                                      key: const ValueKey('today-done'),
+                                      onPressed: () =>
+                                          _todayEditing.value = false,
+                                      child: Text(context.tr('timeDone')),
+                                    ),
+                            ),
+                          ]
+                        : [
+                            // Writing is the messages' own action, in the bar as in
+                            // glass. Expressive keeps it beside the page's title.
+                            if (!expressive &&
+                                controller.tabIndex == _messagesTab)
+                              IconButton(
+                                key: const ValueKey('messages-compose'),
+                                onPressed: () =>
+                                    _showComposeMessage(context, controller),
+                                icon: const AppIcon(Icons.edit_rounded),
+                                tooltip: context.tr('newMessage'),
+                              ),
+                            // One sign of a sync: the button turns into its spinner.
+                            IconButton(
+                              key: const ValueKey('sync-button'),
+                              onPressed: controller.syncing
+                                  ? null
+                                  : controller.sync,
+                              icon: controller.syncing
+                                  ? expressive
+                                        // Expressive's own: shapes that morph as they turn.
+                                        ? const SizedBox.square(
+                                            dimension: 28,
+                                            child: FittedBox(
+                                              child: LoadingIndicator(),
+                                            ),
+                                          )
+                                        : const SizedBox.square(
+                                            dimension: 18,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                            ),
+                                          )
+                                  : const AppIcon(Icons.sync_rounded),
+                              tooltip: context.tr('sync'),
+                            ),
+                            IconButton(
+                              key: const ValueKey('profile-button'),
+                              tooltip: context.tr('profiles'),
+                              onPressed: () =>
+                                  _showProfiles(context, controller),
+                              icon: _OpenProfileSign(
+                                controller,
+                                radius: 15,
+                                news: controller.otherProfilesHaveNews,
+                              ),
+                            ),
+                          ],
                   )
                 : expressive
                 ? KeyedSubtree(

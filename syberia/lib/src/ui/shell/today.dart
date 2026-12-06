@@ -114,13 +114,24 @@ class _TodayState extends State<_Today> {
     final page = _page(context);
     final editing = _TodayEditScope.read(context);
     if (editing == null) return page;
-    // Held anywhere, Today is arranged, as the Home Screen is.
-    return GestureDetector(
-      onLongPress: () {
-        HapticFeedback.mediumImpact();
-        editing.value = true;
+    // Held anywhere, Today is arranged, as the Home Screen is. A screen
+    // reader has it as an action of the page, named as in settings, not as
+    // a hold without a name.
+    return Semantics(
+      customSemanticsActions: {
+        CustomSemanticsAction(
+          label: context.tr('todayCustomizeSettings'),
+        ): () =>
+            editing.value = true,
       },
-      child: page,
+      child: GestureDetector(
+        excludeFromSemantics: true,
+        onLongPress: () {
+          HapticFeedback.mediumImpact();
+          editing.value = true;
+        },
+        child: page,
+      ),
     );
   }
 

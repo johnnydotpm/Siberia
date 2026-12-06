@@ -12,8 +12,8 @@ import 'package:syberia/src/theme/wallpaper_colors.dart';
 import 'package:syberia/src/ui/glass/glass_platform.dart';
 
 // Today on the real fonts, in each design, on a narrow phone and with
-// large text: no word breaks in the middle, as the test font's wide
-// squares cannot show.
+// large text, as it shows and as it is arranged: no word breaks in the
+// middle, as the test font's wide squares cannot show.
 
 /// Roboto, the phone's own font in Classic and in Russian, from Flutter's
 /// cache beside the test runner.
@@ -112,6 +112,24 @@ void main() {
               for (final text in _brokenWords(tester))
                 '$design $locale $width×$scale: $text',
             ]);
+            // And Today being arranged.
+            await tester.longPress(
+              find.byKey(const ValueKey('summary-grades')),
+            );
+            for (var frame = 0; frame < 10; frame++) {
+              await tester.pump(const Duration(milliseconds: 100));
+            }
+            expect(
+              find.byKey(const ValueKey('today-edit-hint')),
+              findsOneWidget,
+            );
+            expect(tester.takeException(), isNull);
+            broken.addAll([
+              for (final text in _brokenWords(tester))
+                '$design $locale $width×$scale arranged: $text',
+            ]);
+            await tester.binding.handlePopRoute();
+            await tester.pump(const Duration(milliseconds: 500));
           }
           await tester.pumpWidget(const SizedBox.shrink());
           controller.dispose();

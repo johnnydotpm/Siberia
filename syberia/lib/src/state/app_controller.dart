@@ -477,7 +477,7 @@ class AppController extends ChangeNotifier {
       (isParent ? TodayLayout.parentDefaults : TodayLayout.defaults);
   TodayTiles get todayTiles => _todayTiles ?? TodayTiles.defaults;
 
-  /// Whether [tile] shows on a glass Today. The figures go with the summary
+  /// Whether [tile] shows on Today. The figures go with the summary
   /// block, the lucky number with its own block.
   bool showsTodayTile(TodayTile tile) => tile == TodayTile.lucky
       ? todayLayout.shows(TodayBlock.luckyNumber)

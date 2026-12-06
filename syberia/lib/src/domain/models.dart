@@ -536,7 +536,7 @@ class TodayLayout {
       blocks.any((entry) => entry.block == block && entry.visible);
 }
 
-/// How much of the tile grid on a glass Today a tile takes: a cell, a row,
+/// How much of the tile grid on Today a tile takes: a cell, a row,
 /// two cells of a column, or two rows.
 enum TileSize {
   small,
@@ -551,7 +551,7 @@ enum TileSize {
   int get rows => this == tall || this == large ? 2 : 1;
 }
 
-/// The figures at the top of a glass Today, each a tile.
+/// The figures at the top of Today, each a tile.
 enum TodayTile {
   grades,
   attendance,

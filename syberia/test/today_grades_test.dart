@@ -217,10 +217,12 @@ void main() {
     expect(find.byKey(const ValueKey('today-messages')), findsNothing);
 
     expect(find.byKey(const ValueKey('today-customize')), findsNothing);
+    // A wide screen arranges Today in a sheet; a phone arranges Today itself.
+    tester.view.physicalSize = const Size(1000, 2400);
     controller.selectTab(9);
     await tester.pumpAndSettle();
     final todaySettings = find.byKey(const ValueKey('settings-today-screen'));
-    await tester.scrollUntilVisible(todaySettings, 300);
+    await tester.ensureVisible(todaySettings);
     await tester.tap(todaySettings);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('today-layout-sheet')), findsOneWidget);
@@ -336,8 +338,11 @@ void main() {
     tester,
   ) async {
     await _pump(tester, _snapshot(), tab: 9);
+    // The sheet is a wide screen's.
+    tester.view.physicalSize = const Size(1000, 2400);
+    await tester.pumpAndSettle();
     final todaySettings = find.byKey(const ValueKey('settings-today-screen'));
-    await tester.scrollUntilVisible(todaySettings, 200);
+    await tester.ensureVisible(todaySettings);
     await tester.tap(todaySettings);
     await tester.pumpAndSettle();
     final sheet = find.byKey(const ValueKey('today-layout-sheet'));
@@ -355,12 +360,16 @@ void main() {
     tester,
   ) async {
     final controller = await _pump(tester, _snapshot(), tab: 9);
+    // The sheet is a wide screen's.
+    tester.view.physicalSize = const Size(1000, 2400);
+    await tester.pumpAndSettle();
     final todaySettings = find.byKey(const ValueKey('settings-today-screen'));
-    await tester.scrollUntilVisible(todaySettings, 200);
+    await tester.ensureVisible(todaySettings);
     await tester.tap(todaySettings);
     await tester.pumpAndSettle();
-    // The phone is turned sideways with the sheet open.
-    tester.view.physicalSize = const Size(852, 393);
+    // A large phone turned sideways, wide enough for the sheet, with the
+    // sheet open.
+    tester.view.physicalSize = const Size(932, 393);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     final last = find.byKey(const ValueKey('today-block-messages'));
