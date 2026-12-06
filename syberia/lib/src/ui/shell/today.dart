@@ -284,53 +284,93 @@ class _UpdateBanner extends StatelessWidget {
   final AppController controller;
 
   @override
-  Widget build(BuildContext context) => Card(
-    key: const ValueKey('update-banner'),
-    color: Theme.of(context).colorScheme.tertiaryContainer,
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      key: const ValueKey('update-banner-link'),
-      onTap: () => _openLink(context, '$_repositoryUrl/releases/latest'),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 6, 12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 3),
-              child: AppIcon(
-                Icons.system_update_alt_rounded,
-                color: Theme.of(context).colorScheme.onTertiaryContainer,
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final stage = controller.updateStage;
+    final downloading = stage == UpdateStage.downloading;
+    final progress = controller.updateProgress;
+    final self = controller.canSelfUpdate;
+    final text = switch (stage) {
+      UpdateStage.downloading when progress != null => context.trArgs(
+        'updateDownloadingPercent',
+        {'percent': '${(progress * 100).floor()}'},
+      ),
+      UpdateStage.downloading => context.tr('updateDownloading'),
+      UpdateStage.failed => context.tr('updateDownloadFailed'),
+      UpdateStage.idle => context.trArgs(
+        self ? 'updateAvailableInstall' : 'updateAvailableText',
+        {
+          'current': AppBuildInfo.version,
+          'latest': controller.latestVersion ?? '',
+        },
+      ),
+    };
+    return Card(
+      key: const ValueKey('update-banner'),
+      color: scheme.tertiaryContainer,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: const ValueKey('update-banner-link'),
+        onTap: downloading
+            ? null
+            : self
+            ? controller.installUpdate
+            : () => _openLink(context, '$_repositoryUrl/releases/latest'),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 6, 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: AppIcon(
+                  Icons.system_update_alt_rounded,
+                  color: scheme.onTertiaryContainer,
+                ),
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    context.tr('updateAvailableTitle'),
-                    style: Theme.of(context).textTheme.titleSmall
-                        ?.copyWith(fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    context.trArgs('updateAvailableText', {
-                      'current': AppBuildInfo.version,
-                      'latest': controller.latestVersion ?? '',
-                    }),
-                  ),
-                ],
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      context.tr('updateAvailableTitle'),
+                      style: Theme.of(context).textTheme.titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(text),
+                    if (downloading)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10, bottom: 4),
+                        child: LinearProgressIndicator(
+                          key: const ValueKey('update-progress'),
+                          value: progress,
+                          color: scheme.onTertiaryContainer,
+                          backgroundColor: scheme.onTertiaryContainer
+                              .withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
-            IconButton(
-              onPressed: controller.dismissUpdate,
-              icon: const AppIcon(Icons.close_rounded),
-              tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-            ),
-          ],
+              // While it downloads, the cross stops it; else it hides the
+              // banner until the next version.
+              IconButton(
+                key: const ValueKey('update-banner-close'),
+                onPressed: downloading
+                    ? controller.cancelUpdate
+                    : controller.dismissUpdate,
+                icon: const AppIcon(Icons.close_rounded),
+                tooltip: downloading
+                    ? MaterialLocalizations.of(context).cancelButtonLabel
+                    : MaterialLocalizations.of(context).closeButtonTooltip,
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

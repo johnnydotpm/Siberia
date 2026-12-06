@@ -90,6 +90,9 @@ android {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // FileProvider, for the downloaded update. The plugins already bring
+    // this version; it is named here because the app's own code uses it.
+    implementation("androidx.core:core:1.17.0")
 }
 
 kotlin {

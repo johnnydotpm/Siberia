@@ -1,11 +1,15 @@
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_build_info.dart';
+import '../app_update.dart';
 import '../domain/librus_error.dart';
 import '../domain/models.dart';
 import '../domain/today_news.dart';
@@ -41,6 +45,7 @@ class AppRepository {
     SnapshotStore? snapshotStore,
     LibrusLogins? logins,
     LibrusReferenceCache? referenceCache,
+    Future<Directory> Function()? updateCache,
   }) : this._(
          preferences ?? SharedPreferences.getInstance(),
          secureStorage: secureStorage,
@@ -51,6 +56,7 @@ class AppRepository {
          snapshotStore: snapshotStore,
          logins: logins,
          referenceCache: referenceCache,
+         updateCache: updateCache,
        );
 
   AppRepository._(
@@ -63,7 +69,9 @@ class AppRepository {
     SnapshotStore? snapshotStore,
     LibrusLogins? logins,
     LibrusReferenceCache? referenceCache,
+    Future<Directory> Function()? updateCache,
   }) : _preferences = preferences,
+       _updateCache = updateCache ?? getTemporaryDirectory,
        _legacySnapshots =
            snapshotStore ?? SnapshotStore(preferences: preferences),
        _secureStorage = secureStorage ?? const FlutterSecureStorage(),
@@ -131,6 +139,8 @@ class AppRepository {
   static const _brandEventKey = 'debug_brand_event_v1';
   static const _latestReleaseUrl =
       'https://api.github.com/repos/johnnydotpm/Siberia/releases/latest';
+  static const _releaseByTagUrl =
+      'https://api.github.com/repos/johnnydotpm/Siberia/releases/tags/';
 
   /// The settings each profile keeps for itself.
   static const _profileSettingKeys = [
@@ -195,6 +205,13 @@ class AppRepository {
   final ProfileStore _profileStore;
   final Dio _githubClient;
   final DiaryPlugins _plugins;
+
+  /// The cache the downloaded update goes in; on Android the folder the
+  /// system installer is allowed to read from.
+  final Future<Directory> Function() _updateCache;
+
+  /// Stops the update downloading now.
+  CancelToken? _updateDownload;
 
   DiaryPluginRegistry? _registry;
   DiaryPluginRegistry get _diaries => _registry ??= DiaryPluginRegistry(
@@ -1427,6 +1444,80 @@ class AppRepository {
     } on Object {
       return null;
     }
+  }
+
+  Future<Directory> _updateFolder() async =>
+      Directory('${(await _updateCache()).path}/updates');
+
+  /// Downloads release [tag]'s APK for this phone, the 64-bit ARM one when
+  /// [arm64], into the updates folder. Gives the file, or null when it could
+  /// not be downloaded, is not the file the release lists, or was
+  /// cancelled. A file already there that matches is given again, so
+  /// opening the installer a second time downloads nothing.
+  Future<File?> downloadUpdate(
+    String tag, {
+    required bool arm64,
+    void Function(int received, int total)? onProgress,
+  }) async {
+    if (_demo != null) return null;
+    final cancel = _updateDownload = CancelToken();
+    try {
+      final response = await _githubClient.get<Object?>(
+        '$_releaseByTagUrl${Uri.encodeComponent(tag)}',
+        cancelToken: cancel,
+      );
+      final data = response.data;
+      if (data is! Map) return null;
+      final apk = pickUpdateApk(data['assets'], arm64: arm64);
+      if (apk == null) return null;
+      final folder = await _updateFolder();
+      final file = File('${folder.path}/${apk.name}');
+      if (await _isUpdate(file, apk)) return file;
+      if (await folder.exists()) await folder.delete(recursive: true);
+      await folder.create(recursive: true);
+      await _githubClient.download(
+        apk.url,
+        file.path,
+        cancelToken: cancel,
+        onReceiveProgress: (received, total) =>
+            onProgress?.call(received, total > 0 ? total : apk.size),
+        options: Options(
+          // Between two pieces of the file, not for all of it.
+          receiveTimeout: const Duration(seconds: 30),
+          headers: const {'Accept': 'application/octet-stream'},
+        ),
+      );
+      if (await _isUpdate(file, apk)) return file;
+      if (await file.exists()) await file.delete();
+      return null;
+    } on Object {
+      return null;
+    } finally {
+      if (identical(_updateDownload, cancel)) _updateDownload = null;
+    }
+  }
+
+  /// Stops [downloadUpdate], which then gives null.
+  void cancelUpdateDownload() => _updateDownload?.cancel();
+
+  /// Deletes a downloaded update: once installed, or left from before.
+  Future<void> clearUpdateDownloads() async {
+    if (_updateDownload != null) return;
+    try {
+      final folder = await _updateFolder();
+      if (await folder.exists()) await folder.delete(recursive: true);
+    } on Object {
+      // Best effort: the system clears the cache when it needs room.
+    }
+  }
+
+  /// Whether [file] is [apk] whole: its size, and its SHA-256 where GitHub
+  /// gives one. Android checks the signature itself when installing.
+  static Future<bool> _isUpdate(File file, UpdateApk apk) async {
+    if (!await file.exists() || await file.length() != apk.size) return false;
+    final expected = apk.sha256;
+    if (expected == null) return true;
+    return (await sha256.bind(file.openRead()).first).toString() == expected;
   }
 
   /// Forgets the app settings, every profile's grade average settings

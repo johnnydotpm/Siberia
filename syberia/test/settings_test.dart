@@ -1,9 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:syberia/src/app.dart';
 import 'package:syberia/src/app_build_info.dart';
+import 'package:syberia/src/app_update.dart';
 import 'package:syberia/src/data/app_repository.dart';
 import 'package:syberia/src/domain/models.dart';
 import 'package:syberia/src/school_notifications.dart';
@@ -25,6 +28,9 @@ Grade _grade(String id, String value, double weight) => Grade(
   weight: weight,
   semester: _semester(),
 );
+
+/// The releases the app was asked to download, for the in-app update.
+final _updateDownloads = <String>[];
 
 Future<AppController> _pump(
   WidgetTester tester, {
@@ -291,6 +297,30 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('in the Android app the newer version is downloaded from the '
+      'check for updates, not opened as a page', (tester) async {
+    AppUpdater.supportedCheck = () async => true;
+    addTearDown(() => AppUpdater.supportedCheck = () async => false);
+    _updateDownloads.clear();
+    final controller = await _pump(tester, latestVersion: '99.0.0');
+    await tester.tap(find.byKey(const ValueKey('settings-check-updates')));
+    await tester.pumpAndSettle();
+    expect(find.text('Version 99.0.0 is available'), findsOneWidget);
+    expect(find.text('Update'), findsOneWidget);
+    await tester.tap(find.text('Update'));
+    await tester.pumpAndSettle();
+    expect(_updateDownloads, ['99.0.0']);
+    expect(controller.updateStage, UpdateStage.failed);
+    expect(
+      find.text('Couldn\'t download the update. Tap to try again.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('settings-check-updates')));
+    await tester.pumpAndSettle();
+    expect(_updateDownloads, ['99.0.0', '99.0.0']);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('in the glass design the glass is made clearer or frostier, '
       'or solid, and stays so', (tester) async {
     SharedPreferences.setMockInitialValues({'app_design_v1': 'glass'});
@@ -351,6 +381,16 @@ class _Repository extends AppRepository {
 
   @override
   Future<String?> fetchLatestReleaseVersion() async => latestVersion;
+
+  @override
+  Future<File?> downloadUpdate(
+    String tag, {
+    required bool arm64,
+    void Function(int received, int total)? onProgress,
+  }) async {
+    _updateDownloads.add(tag);
+    return null;
+  }
 
   // The real one would reach Librus; the Today look-ahead asks for weeks.
   @override

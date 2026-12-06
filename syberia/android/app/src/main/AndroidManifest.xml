@@ -4,6 +4,9 @@
          app; nothing is asked. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Installs a release the app downloaded over itself. Android asks
+         once to allow it, and again before every update. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Puts the test reminders back after the phone restarts. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Test reminders come on time: an inexact alarm set a day ahead may
@@ -43,6 +46,18 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Gives the system installer the downloaded release. The
+             authority follows the app id, so Preview and the app do not
+             clash. -->
+        <provider
+            android:name=".UpdateFileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_paths" />
+        </provider>
         <!-- The settings of one home screen widget, drawn by Flutter. -->
         <activity
             android:name=".WidgetConfigActivity"

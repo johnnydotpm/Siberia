@@ -804,20 +804,26 @@ class _CheckUpdatesRowState extends State<_CheckUpdatesRow> {
   bool _checking = false;
 
   Future<void> _check() async {
+    final controller = widget.controller;
     setState(() => _checking = true);
-    final latest = await widget.controller.checkForUpdateNow();
+    final latest = await controller.checkForUpdateNow();
     if (!mounted) return;
     setState(() => _checking = false);
     final notifier = _Notifier.of(context);
     if (latest == null) {
       notifier.show(context.tr('updateCheckFailed'));
     } else if (isNewerVersion(latest, AppBuildInfo.version)) {
-      void open() => _openLink(context, '$_repositoryUrl/releases/latest');
+      // The Android app downloads and installs it; elsewhere the release's
+      // page opens.
+      final self = controller.canSelfUpdate;
+      void open() => self
+          ? controller.installUpdate()
+          : _openLink(context, '$_repositoryUrl/releases/latest');
       notifier.show(
         context.trArgs('updateAvailableShort', {'version': latest}),
         key: const ValueKey('update-snackbar-link'),
         onTap: open,
-        action: context.tr('openRelease'),
+        action: context.tr(self ? 'updateInstall' : 'openRelease'),
         onAction: open,
       );
     } else {
@@ -826,17 +832,45 @@ class _CheckUpdatesRowState extends State<_CheckUpdatesRow> {
   }
 
   @override
-  Widget build(BuildContext context) => ListTile(
-    key: const ValueKey('settings-check-updates'),
-    leading: const _SettingsIcon(Icons.system_update_rounded),
-    title: Text(context.tr('checkUpdates')),
-    trailing: _checking
-        ? const SizedBox.square(
-            dimension: 20,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          )
-        : const _Chevron(),
-    onTap: _checking ? null : _check,
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.controller,
+    builder: (context, _) {
+      final controller = widget.controller;
+      final downloading = controller.updateStage == UpdateStage.downloading;
+      final failed = controller.updateStage == UpdateStage.failed;
+      final progress = controller.updateProgress;
+      return ListTile(
+        key: const ValueKey('settings-check-updates'),
+        leading: const _SettingsIcon(Icons.system_update_rounded),
+        title: Text(context.tr('checkUpdates')),
+        subtitle: downloading
+            ? Text(
+                progress == null
+                    ? context.tr('updateDownloading')
+                    : context.trArgs('updateDownloadingPercent', {
+                        'percent': '${(progress * 100).floor()}',
+                      }),
+              )
+            : failed
+            ? Text(context.tr('updateDownloadFailed'))
+            : null,
+        trailing: _checking || downloading
+            ? SizedBox.square(
+                dimension: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  value: downloading ? progress : null,
+                ),
+              )
+            : const _Chevron(),
+        // After a failed download, a tap tries it again.
+        onTap: _checking || downloading
+            ? null
+            : failed
+            ? controller.installUpdate
+            : _check,
+      );
+    },
   );
 }
 

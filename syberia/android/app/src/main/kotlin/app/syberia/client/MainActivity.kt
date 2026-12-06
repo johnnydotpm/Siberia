@@ -12,6 +12,7 @@ class MainActivity : FlutterActivity() {
         frameRate = FrameRateChannel.register(this, flutterEngine.dartExecutor.binaryMessenger)
         VpnChannel.register(this, flutterEngine.dartExecutor.binaryMessenger)
         WallpaperColorsChannel.register(this, flutterEngine.dartExecutor.binaryMessenger)
+        UpdateChannel.register(this, flutterEngine.dartExecutor.binaryMessenger)
     }
 
     override fun onPause() {

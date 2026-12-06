@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 
 import '../app_build_info.dart';
+import '../app_update.dart';
 import '../background_notifications.dart';
 import '../data/app_repository.dart';
 import '../data/diary_plugins.dart';
@@ -75,6 +76,12 @@ class AppController extends ChangeNotifier {
   Locale? _locale;
   String? _latestVersion;
   bool _updateAvailable = false;
+  bool _selfUpdate = false;
+  bool _selfUpdateAsked = false;
+  UpdateStage _updateStage = UpdateStage.idle;
+  double? _updateProgress;
+  bool _updateCancelled = false;
+  bool _disposed = false;
   AttendanceChartStyle _attendanceChartStyle = AttendanceChartStyle.ring;
   AppDesign _design = AppDesign.glass;
   bool _useWallpaperColors = true;
@@ -417,6 +424,16 @@ class AppController extends ChangeNotifier {
   Locale? get locale => _locale;
   String? get latestVersion => _latestVersion;
   bool get updateAvailable => _updateAvailable;
+
+  /// Whether the app downloads and installs a release itself, rather than
+  /// opening its page: the Android app, not Preview.
+  bool get canSelfUpdate => _selfUpdate;
+
+  UpdateStage get updateStage => _updateStage;
+
+  /// How much of the update has downloaded, 0 to 1; null before the size
+  /// is known.
+  double? get updateProgress => _updateProgress;
   AttendanceChartStyle get attendanceChartStyle => _attendanceChartStyle;
   AppDesign get design => _design;
 
@@ -887,6 +904,8 @@ class AppController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _repository.cancelUpdateDownload();
     _homeWidgetDebounce?.cancel();
     _glassDensity.dispose();
     super.dispose();
@@ -1072,10 +1091,13 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> checkForUpdate() async {
+    // An update downloaded before is installed, or not wanted, by now.
+    unawaited(_repository.clearUpdateDownloads());
+    _askSelfUpdate();
     final dismissedVersion = await _repository.loadDismissedUpdateVersion();
     if (dismissedVersion == AppBuildInfo.version) return;
     final latest = await _repository.fetchLatestReleaseVersion();
-    if (latest == null) return;
+    if (latest == null || _disposed) return;
     _latestVersion = latest;
     _updateAvailable = isNewerVersion(latest, AppBuildInfo.version);
     notifyListeners();
@@ -1084,8 +1106,9 @@ class AppController extends ChangeNotifier {
   /// Asks for the latest release even if its banner was dismissed. Returns
   /// its version, or null when it could not be found out.
   Future<String?> checkForUpdateNow() async {
+    _askSelfUpdate();
     final latest = await _repository.fetchLatestReleaseVersion();
-    if (latest == null) return null;
+    if (latest == null || _disposed) return null;
     _latestVersion = latest;
     _updateAvailable = isNewerVersion(latest, AppBuildInfo.version);
     notifyListeners();
@@ -1096,6 +1119,85 @@ class AppController extends ChangeNotifier {
     _updateAvailable = false;
     notifyListeners();
     await _repository.dismissUpdatesForVersion(AppBuildInfo.version);
+  }
+
+  /// Asks the phone once whether the app installs releases itself. The
+  /// check for a version does not wait for it: the answer comes long
+  /// before anyone taps the banner.
+  void _askSelfUpdate() {
+    if (_selfUpdateAsked) return;
+    _selfUpdateAsked = true;
+    unawaited(
+      AppUpdater.supported().then((supported) {
+        if (_disposed || supported == _selfUpdate) return;
+        _selfUpdate = supported;
+        notifyListeners();
+      }),
+    );
+  }
+
+  /// Downloads the latest release and opens the system installer on it,
+  /// which asks before it updates the app.
+  Future<void> installUpdate() async {
+    final tag = _latestVersion;
+    if (tag == null || !_selfUpdate) return;
+    if (_updateStage == UpdateStage.downloading) return;
+    _updateStage = UpdateStage.downloading;
+    _updateProgress = null;
+    _updateCancelled = false;
+    notifyListeners();
+    final file = await _repository.downloadUpdate(
+      tag,
+      arm64: AppUpdater.arm64,
+      onProgress: _onUpdateProgress,
+    );
+    if (_disposed) return;
+    if (file != null && !_updateCancelled) await _untilShown();
+    if (_disposed) return;
+    final opened =
+        !_updateCancelled &&
+        file != null &&
+        await AppUpdater.install(file.path);
+    if (_disposed) return;
+    _updateStage = opened || _updateCancelled
+        ? UpdateStage.idle
+        : UpdateStage.failed;
+    _updateProgress = null;
+    notifyListeners();
+  }
+
+  /// Android opens the installer only over the app on screen. A download
+  /// that ends while the app is away waits for it to come back.
+  static Future<void> _untilShown() async {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state == null || state == AppLifecycleState.resumed) return;
+    final shown = Completer<void>();
+    final listener = AppLifecycleListener(
+      onResume: () {
+        if (!shown.isCompleted) shown.complete();
+      },
+    );
+    await shown.future;
+    listener.dispose();
+  }
+
+  void _onUpdateProgress(int received, int total) {
+    if (_disposed || _updateCancelled || total <= 0) return;
+    final progress = (received / total).clamp(0.0, 1.0);
+    // A rebuild for every whole percent, not for every piece of the file.
+    if (_updateProgress case final shown?
+        when (shown * 100).floor() == (progress * 100).floor()) {
+      return;
+    }
+    _updateProgress = progress;
+    notifyListeners();
+  }
+
+  /// Stops the update downloading; the banner says it is available again.
+  void cancelUpdate() {
+    if (_updateStage != UpdateStage.downloading) return;
+    _updateCancelled = true;
+    _repository.cancelUpdateDownload();
   }
 
   /// For the debug menu: [category]'s notification, as it would come.

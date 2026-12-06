@@ -37,6 +37,7 @@ import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app_build_info.dart';
+import '../app_update.dart' show UpdateStage;
 import '../data/app_repository.dart';
 import '../data/diary_plugin.dart';
 import '../debug/diagnostics.dart';
