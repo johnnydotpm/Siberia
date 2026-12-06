@@ -11,8 +11,8 @@ SiberiaGB is a fully functional, cross-platform Librus client written using the 
 
 <!-- download-badges:start -->
 <p align="center">
-  <a href="https://github.com/johnnydotpm/Siberia/releases/download/v1.6.1/SiberiaGB-1.6.1-Android.apk"><img src=".github/badges/download-apk.svg" alt="Download APK for Android" width="240" height="72"></a>
-  <a href="https://github.com/johnnydotpm/Siberia/releases/download/v1.6.1/SiberiaGB-1.6.1-iOS.ipa"><img src=".github/badges/download-ipa.svg" alt="Download IPA for iOS" width="240" height="72"></a>
+  <a href="https://github.com/johnnydotpm/Siberia/releases/download/v1.6.2/SiberiaGB-1.6.2-Android.apk"><img src=".github/badges/download-apk.svg" alt="Download APK for Android" width="240" height="72"></a>
+  <a href="https://github.com/johnnydotpm/Siberia/releases/download/v1.6.2/SiberiaGB-1.6.2-iOS.ipa"><img src=".github/badges/download-ipa.svg" alt="Download IPA for iOS" width="240" height="72"></a>
 </p>
 <!-- download-badges:end -->
 
@@ -55,6 +55,8 @@ The application source code is located in the [`syberia/`](syberia) directory.
 Download the file for your platform, then run it or install the application.
 
 On Android, `SiberiaGB-<version>-Android-arm64.apk` is smaller and suits almost every phone from recent years. If it does not install, take `SiberiaGB-<version>-Android.apk`, which works on every Android phone, older 32-bit ones included. Either file updates an installation made from the other.
+
+From version 1.6.2 the app updates itself on Android: when a new version is out, tap the banner on Today or **Update** in Settings → Check for updates. The app downloads the APK for your phone, checks it against the release and opens Android's installer. The first time, Android asks you to allow SiberiaGB to install apps.
 
 On iOS, install the application yourself using [AltStore](https://altstore.io/), [SideStore](https://sidestore.io/), [LiveContainer](https://github.com/LiveContainer/LiveContainer), or a paid certificate.
 

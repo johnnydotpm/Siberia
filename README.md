@@ -11,8 +11,8 @@ SiberiaGB to w pełni funkcjonalny, wieloplatformowy klient Librus napisany w fr
 
 <!-- download-badges:start -->
 <p align="center">
-  <a href="https://github.com/johnnydotpm/Siberia/releases/download/v1.6.1/SiberiaGB-1.6.1-Android.apk"><img src=".github/badges/download-apk.svg" alt="Download APK for Android" width="240" height="72"></a>
-  <a href="https://github.com/johnnydotpm/Siberia/releases/download/v1.6.1/SiberiaGB-1.6.1-iOS.ipa"><img src=".github/badges/download-ipa.svg" alt="Download IPA for iOS" width="240" height="72"></a>
+  <a href="https://github.com/johnnydotpm/Siberia/releases/download/v1.6.2/SiberiaGB-1.6.2-Android.apk"><img src=".github/badges/download-apk.svg" alt="Download APK for Android" width="240" height="72"></a>
+  <a href="https://github.com/johnnydotpm/Siberia/releases/download/v1.6.2/SiberiaGB-1.6.2-iOS.ipa"><img src=".github/badges/download-ipa.svg" alt="Download IPA for iOS" width="240" height="72"></a>
 </p>
 <!-- download-badges:end -->
 
@@ -55,6 +55,8 @@ Kod aplikacji znajduje się w katalogu [`syberia/`](syberia).
 Pobierz plik odpowiedni dla swojej platformy, a następnie uruchom go lub zainstaluj aplikację.
 
 Na Androidzie plik `SiberiaGB-<wersja>-Android-arm64.apk` jest mniejszy i pasuje do niemal każdego telefonu z ostatnich lat. Jeśli się nie instaluje, pobierz `SiberiaGB-<wersja>-Android.apk`, który działa na każdym telefonie z Androidem, także na starszych 32-bitowych. Każdy z tych plików aktualizuje aplikację zainstalowaną z drugiego.
+
+Od wersji 1.6.2 aplikacja na Androidzie aktualizuje się sama: gdy wyjdzie nowa wersja, dotknij baneru na ekranie „Dzisiaj” albo przycisku **Aktualizuj** w Ustawieniach → Sprawdź aktualizacje. Aplikacja pobierze APK dla twojego telefonu, sprawdzi go z wydaniem i otworzy instalator Androida. Za pierwszym razem Android poprosi o zezwolenie SiberiaGB na instalowanie aplikacji.
 
 Na iOS aplikację należy zainstalować we własnym zakresie za pomocą [AltStore](https://altstore.io/), [SideStore](https://sidestore.io/), [LiveContainer](https://github.com/LiveContainer/LiveContainer) lub płatnego certyfikatu.
 

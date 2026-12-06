@@ -11,8 +11,8 @@ SiberiaGB представляет собой полнофункциональн
 
 <!-- download-badges:start -->
 <p align="center">
-  <a href="https://github.com/johnnydotpm/Siberia/releases/download/v1.6.1/SiberiaGB-1.6.1-Android.apk"><img src=".github/badges/download-apk.svg" alt="Download APK for Android" width="240" height="72"></a>
-  <a href="https://github.com/johnnydotpm/Siberia/releases/download/v1.6.1/SiberiaGB-1.6.1-iOS.ipa"><img src=".github/badges/download-ipa.svg" alt="Download IPA for iOS" width="240" height="72"></a>
+  <a href="https://github.com/johnnydotpm/Siberia/releases/download/v1.6.2/SiberiaGB-1.6.2-Android.apk"><img src=".github/badges/download-apk.svg" alt="Download APK for Android" width="240" height="72"></a>
+  <a href="https://github.com/johnnydotpm/Siberia/releases/download/v1.6.2/SiberiaGB-1.6.2-iOS.ipa"><img src=".github/badges/download-ipa.svg" alt="Download IPA for iOS" width="240" height="72"></a>
 </p>
 <!-- download-badges:end -->
 
@@ -55,6 +55,8 @@ Librus — встроенный плагин с тем же интерфейсо
 Скачайте файл для нужной платформы, затем запустите его или установите приложение.
 
 На Android файл `SiberiaGB-<версия>-Android-arm64.apk` меньше и подходит почти любому телефону последних лет. Если он не устанавливается, скачайте `SiberiaGB-<версия>-Android.apk`, который работает на любом телефоне с Android, включая старые 32-битные. Любой из этих файлов обновляет приложение, установленное из другого.
+
+Начиная с версии 1.6.2 приложение на Android обновляется само: когда выходит новая версия, коснитесь баннера на экране «Сегодня» или кнопки **Обновить** в Настройках → Проверить обновления. Приложение скачает APK для вашего телефона, сверит его с релизом и откроет установщик Android. В первый раз Android попросит разрешить SiberiaGB устанавливать приложения.
 
 На iOS приложение необходимо установить самостоятельно с помощью [AltStore](https://altstore.io/), [SideStore](https://sidestore.io/), [LiveContainer](https://github.com/LiveContainer/LiveContainer) или платного сертификата.
 
