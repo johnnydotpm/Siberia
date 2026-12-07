@@ -18,6 +18,7 @@ class _TodayGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (_DesktopScope.of(context)) return _onCard(context);
     final look = _TodayLook.of(context);
     if (look == _TodayLook.expressive) return _segments(context);
     final glass = look == _TodayLook.glass;
@@ -45,6 +46,19 @@ class _TodayGroup extends StatelessWidget {
       ),
     );
   }
+
+  /// On a computer the card around has the title too: the rows go on it
+  /// as they are, the footer under a hairline.
+  Widget _onCard(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      ...children,
+      if (footer != null) ...[
+        Divider(height: 9, thickness: 1, color: _DesktopLook.of(context).line),
+        footer!,
+      ],
+    ],
+  );
 
   /// Each row on a piece of its own, two points apart: the outer corners
   /// of the list round, the inner ones nearly square.
@@ -77,6 +91,13 @@ class _TodayGroup extends StatelessWidget {
 ({TextStyle? title, TextStyle? meta}) _rowStyles(BuildContext context) {
   final theme = Theme.of(context);
   final muted = theme.colorScheme.onSurfaceVariant;
+  if (_DesktopScope.of(context)) {
+    final look = _DesktopLook.of(context);
+    return (
+      title: look.body.copyWith(fontWeight: FontWeight.w600),
+      meta: look.note.copyWith(color: look.text2),
+    );
+  }
   return switch (_TodayLook.of(context)) {
     _TodayLook.glass => (
       title: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
@@ -115,6 +136,7 @@ class _TodayRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final desktop = _DesktopScope.of(context);
     final styles = _rowStyles(context);
     final meta = styles.meta;
     // With large text the note on the right joins the line over the
@@ -123,42 +145,62 @@ class _TodayRow extends StatelessWidget {
     final overText = large && trailing != null
         ? [?over, trailing!].join(' · ')
         : over;
+    final row = Row(
+      children: [
+        leading,
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (overText != null)
+                Text(
+                  overText,
+                  maxLines: large ? 2 : 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: meta,
+                ),
+              _WholeWords(
+                title,
+                // On a computer a row has a line for its title.
+                maxLines: large ? 3 : (desktop ? 1 : 2),
+                style: styles.title?.copyWith(overflow: TextOverflow.ellipsis),
+              ),
+              ?under,
+            ],
+          ),
+        ),
+        if (trailing != null && !large) ...[
+          const SizedBox(width: 8),
+          Text(trailing!, style: meta),
+        ],
+      ],
+    );
+    // On a computer, a rounded row a little in from the card's edges.
+    if (desktop) {
+      final radius = BorderRadius.circular(_DesktopLook.of(context).navRadius);
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: radius,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: _DesktopLook.of(context).cardRow,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              child: row,
+            ),
+          ),
+        ),
+      );
+    }
     return InkWell(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          children: [
-            leading,
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (overText != null)
-                    Text(
-                      overText,
-                      maxLines: large ? 2 : 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: meta,
-                    ),
-                  _WholeWords(
-                    title,
-                    maxLines: large ? 3 : 2,
-                    style: styles.title?.copyWith(
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  ?under,
-                ],
-              ),
-            ),
-            if (trailing != null && !large) ...[
-              const SizedBox(width: 8),
-              Text(trailing!, style: meta),
-            ],
-          ],
-        ),
+        child: row,
       ),
     );
   }

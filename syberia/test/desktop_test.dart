@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:syberia/src/app.dart';
 import 'package:syberia/src/data/app_repository.dart';
+import 'package:syberia/src/domain/librus_error.dart';
 import 'package:syberia/src/domain/models.dart';
 import 'package:syberia/src/state/app_controller.dart';
 import 'package:syberia/src/ui/glass/glass_platform.dart';
@@ -13,6 +14,10 @@ import 'package:syberia/src/ui/glass/glass_shell.dart';
 
 final _now = DateTime.now();
 final _today = DateTime(_now.year, _now.month, _now.day);
+
+/// Whether the lessons, from an hour before now to two and a half after,
+/// are all today's; the tests that need them skip near midnight.
+final _lessonsToday = _now.hour >= 2 && _now.hour < 21;
 
 Lesson _lesson(String id, String subject, int from) => Lesson(
   id: id,
@@ -264,5 +269,204 @@ void main() {
       expect(find.byKey(const ValueKey('desktop-sidebar')), findsNothing);
       await _end(tester, controller);
     });
+  });
+
+  group('Today on a computer', () {
+    testWidgets('the lesson card, the figures and the day end on one line, '
+        'and so do the cards of a row', (tester) async {
+      if (!_lessonsToday) return;
+      final controller = await _pump(
+        tester,
+        prefs: {
+          'today_layout_v1': [
+            'currentLesson',
+            'summary',
+            'news',
+            'grades',
+            'homework',
+            'events',
+            'messages',
+          ],
+        },
+      );
+      expect(find.byKey(const ValueKey('desktop-today')), findsOneWidget);
+      final hero = _rect(tester, 'today-now-card');
+      final tiles = _rect(tester, 'today-widgets');
+      final day = _rect(tester, 'today-day');
+      expect(hero.top, day.top);
+      expect(tiles.bottom, moreOrLessEquals(day.bottom));
+      expect(hero.width, greaterThan(day.width));
+      expect(day.width, 320);
+      // The day's four lessons, the one on marked.
+      expect(find.byKey(const ValueKey('today-day-l2')), findsOneWidget);
+      expect(find.byKey(const ValueKey('today-day-l4')), findsOneWidget);
+      // Two cards a row beside nothing new: three to a row, one height.
+      final grades = _rect(tester, 'today-recent-grades');
+      final homework = _rect(tester, 'today-homework');
+      final events = _rect(tester, 'today-events');
+      expect(grades.top, homework.top);
+      expect(grades.bottom, homework.bottom);
+      expect(homework.bottom, events.bottom);
+      expect(tester.takeException(), isNull);
+      await _end(tester, controller);
+    });
+
+    testWidgets('what is new goes down the right, as tall as the cards', (
+      tester,
+    ) async {
+      // A grade known before, as nothing is news on the first fill.
+      final known = _grade('g0', 'Biologia', 20);
+      _Repository make() => _Repository(_snapshot(grades: [known]))
+        ..next = _snapshot(
+          grades: [
+            known,
+            _grade('g1', 'Matematyka', 1),
+            _grade('g2', 'Fizyka', 2),
+            _grade('g3', 'Historia', 3),
+          ],
+        );
+      final controller = await _pump(
+        tester,
+        repository: make,
+        prefs: {
+          'today_layout_v1': [
+            'currentLesson',
+            'summary',
+            'news',
+            '-grades',
+            'homework',
+            'events',
+            'messages',
+          ],
+        },
+      );
+      unawaited(controller.sync());
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      final news = _rect(tester, 'today-news');
+      expect(news.width, 320);
+      final homework = _rect(tester, 'today-homework');
+      final messages = _rect(tester, 'today-messages');
+      expect(news.top, homework.top);
+      // The last pair grows down to where the news end.
+      expect(messages.bottom, moreOrLessEquals(news.bottom));
+      expect(find.byKey(const ValueKey('today-news-grade-g1')), findsOneWidget);
+      await _end(tester, controller);
+    });
+
+    testWidgets('hidden blocks stay hidden, the others keep their order', (
+      tester,
+    ) async {
+      final controller = await _pump(
+        tester,
+        prefs: {
+          'today_layout_v1': [
+            'currentLesson',
+            'summary',
+            '-news',
+            'events',
+            '-homework',
+            'grades',
+          ],
+        },
+      );
+      expect(find.byKey(const ValueKey('today-homework')), findsNothing);
+      final events = _rect(tester, 'today-events');
+      final grades = _rect(tester, 'today-recent-grades');
+      expect(events.left, lessThan(grades.left));
+      await _end(tester, controller);
+    });
+
+    testWidgets('without the lesson card the figures lead', (tester) async {
+      final controller = await _pump(
+        tester,
+        prefs: {
+          'today_layout_v1': ['-currentLesson', 'summary', 'homework'],
+        },
+      );
+      expect(find.byKey(const ValueKey('today-now-card')), findsNothing);
+      expect(find.byKey(const ValueKey('today-day')), findsNothing);
+      expect(find.byKey(const ValueKey('today-widgets')), findsOneWidget);
+      await _end(tester, controller);
+    });
+
+    testWidgets('"All" opens the page of the block', (tester) async {
+      final controller = await _pump(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('today-homework')),
+          matching: find.text('All'),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(controller.tabIndex, 4);
+      await _end(tester, controller);
+    });
+
+    testWidgets('no connection: a line to say so, the data kept, and a way '
+        'to try again', (tester) async {
+      if (!_lessonsToday) return;
+      late _Repository repository;
+      final controller = await _pump(
+        tester,
+        repository: () => repository = _Repository(_snapshot())
+          ..error = const LibrusException(LibrusErrorCode.networkUnavailable),
+      );
+      await controller.sync();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byKey(const ValueKey('today-offline')), findsOneWidget);
+      expect(find.textContaining('No internet connection.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('today-error')), findsNothing);
+      expect(find.byKey(const ValueKey('today-now-card')), findsOneWidget);
+      repository.error = null;
+      await tester.tap(find.byKey(const ValueKey('today-offline-retry')));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byKey(const ValueKey('today-offline')), findsNothing);
+      await _end(tester, controller);
+    });
+
+    testWidgets('the first sync shows placeholders', (tester) async {
+      if (!_lessonsToday) return;
+      late _Repository repository;
+      final controller = await _pump(
+        tester,
+        repository: () => repository = _Repository(
+          _snapshot(lastSync: DateTime.fromMillisecondsSinceEpoch(0)),
+        )..hold = Completer<void>(),
+      );
+      unawaited(controller.sync());
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byKey(const ValueKey('today-loading')), findsOneWidget);
+      expect(find.byKey(const ValueKey('today-day')), findsNothing);
+      repository.hold!.complete();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byKey(const ValueKey('today-loading')), findsNothing);
+      expect(find.byKey(const ValueKey('today-day')), findsOneWidget);
+      await _end(tester, controller);
+    });
+
+    for (final (locale, scale, size) in [
+      ('de', 1.0, const Size(1000, 900)),
+      ('pl', 1.0, const Size(1280, 860)),
+      ('ru', 2.0, const Size(1440, 2400)),
+      ('uk', 1.6, const Size(1100, 2000)),
+    ]) {
+      testWidgets('$locale at ×$scale in ${size.width.round()} points fits', (
+        tester,
+      ) async {
+        final controller = await _pump(
+          tester,
+          locale: locale,
+          scale: scale,
+          size: size,
+        );
+        expect(find.byKey(const ValueKey('desktop-today')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await _end(tester, controller);
+      });
+    }
   });
 }

@@ -391,12 +391,16 @@ class _DesktopIconButton extends StatelessWidget {
     required this.icon,
     required this.tooltip,
     required this.onPressed,
+    this.outlined = false,
+    this.size = 28,
     super.key,
   });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback? onPressed;
+  final bool outlined;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
@@ -413,12 +417,15 @@ class _DesktopIconButton extends StatelessWidget {
           opacity: onPressed == null ? 0.45 : 1,
           child: Material(
             type: MaterialType.transparency,
-            shape: RoundedRectangleBorder(borderRadius: radius),
+            shape: RoundedRectangleBorder(
+              borderRadius: radius,
+              side: outlined ? BorderSide(color: look.line) : BorderSide.none,
+            ),
             child: InkWell(
               borderRadius: radius,
               onTap: onPressed,
               child: SizedBox.square(
-                dimension: 28,
+                dimension: size,
                 child: Center(
                   child: AppIcon(icon, size: 20, color: look.text2),
                 ),

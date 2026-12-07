@@ -16,6 +16,17 @@ bool get _onComputer =>
       _ => false,
     };
 
+/// Marks the pages of the desktop layout.
+class _DesktopScope extends InheritedWidget {
+  const _DesktopScope({required super.child});
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_DesktopScope>() != null;
+
+  @override
+  bool updateShouldNotify(_DesktopScope oldWidget) => false;
+}
+
 /// How the desktop layout looks: for now, the glass design's colours on
 /// flat surfaces, without glass, which a computer's window does not need.
 class _DesktopLook {

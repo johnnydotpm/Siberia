@@ -65,13 +65,19 @@ final _luckyDark = ColorScheme.fromSeed(
 /// and the small pictures on them. The tiles take their look only from it,
 /// so the same tile draws itself in any design.
 class _TileLook {
-  _TileLook._(this.look, this.theme);
+  _TileLook._(this.look, this.theme, [this._desktop = false]);
 
-  factory _TileLook.of(BuildContext context) =>
-      _TileLook._(_TodayLook.of(context), Theme.of(context));
+  factory _TileLook.of(BuildContext context) => _TileLook._(
+    _TodayLook.of(context),
+    Theme.of(context),
+    _DesktopScope.of(context),
+  );
 
   final _TodayLook look;
   final ThemeData theme;
+
+  /// Whether the tile is on Today laid out for a computer.
+  final bool _desktop;
 
   ColorScheme get colors => theme.colorScheme;
 
@@ -81,13 +87,15 @@ class _TileLook {
   bool get glass => look == _TodayLook.glass;
   bool get expressive => look == _TodayLook.expressive;
 
-  /// The corner of a tile's card.
-  double get radius => switch (look) {
-    _TodayLook.glass => 22,
-    // As the Classic design's other cards.
-    _TodayLook.classic => 14,
-    _TodayLook.expressive => Corners.extraLarge,
-  };
+  /// The corner of a tile's card: on a computer, as the cards around.
+  double get radius => _desktop
+      ? 16
+      : switch (look) {
+          _TodayLook.glass => 22,
+          // As the Classic design's other cards.
+          _TodayLook.classic => 14,
+          _TodayLook.expressive => Corners.extraLarge,
+        };
 
   EdgeInsets get padding => glass
       ? const EdgeInsets.symmetric(horizontal: 16, vertical: 14)

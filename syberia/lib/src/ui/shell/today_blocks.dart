@@ -17,6 +17,9 @@ class _TodayBlocks {
   /// The glass design, with its own look of Today.
   bool get glass => look == _TodayLook.glass;
 
+  /// Today laid out for a computer.
+  bool get desktop => _DesktopScope.of(context);
+
   /// A block under its title, which has [icon] on a square of [tone] in the
   /// glass and Classic designs and on a shape in the Expressive one.
   Widget section(
@@ -26,20 +29,30 @@ class _TodayBlocks {
     required IconData icon,
     required (Color, Color) tone,
     Key? key,
-  }) => Column(
-    key: key,
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      _TodayHeading(
-        title,
-        icon: icon,
-        tone: tone,
-        onAll: () => controller.selectTab(tab),
-      ),
-      SizedBox(height: glass ? 8 : 10),
-      child,
-    ],
-  );
+  }) => desktop
+      // On a computer, the title is on the card.
+      ? _DesktopCard(
+          key: key,
+          title: title,
+          icon: icon,
+          tone: tone,
+          onAll: () => controller.selectTab(tab),
+          child: child,
+        )
+      : Column(
+          key: key,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _TodayHeading(
+              title,
+              icon: icon,
+              tone: tone,
+              onAll: () => controller.selectTab(tab),
+            ),
+            SizedBox(height: glass ? 8 : 10),
+            child,
+          ],
+        );
 
   Widget spaced(Iterable<(String, Widget)> items) => _AnimatedColumn(
     spacing: _Space.item,
@@ -182,6 +195,28 @@ class _TodayBlocks {
       ),
       child: Text(context.tr('todayNewsSeen')),
     );
+    final rows = <Widget>[
+      for (final item in items.take(desktop ? 7 : 6))
+        _TodayRow(
+          key: ValueKey('today-news-${item.entry.kind.name}-${item.entry.id}'),
+          leading: item.leading,
+          over: item.detail,
+          title: item.title,
+          trailing: _newsWhen(context, item.entry.at, now),
+          onTap: item.onTap,
+        ),
+    ];
+    if (desktop) {
+      return _DesktopCard(
+        key: const ValueKey('today-news'),
+        title: context.tr('todayNews'),
+        icon: Icons.new_releases_rounded,
+        tone: _GlassTones.news,
+        count: items.length,
+        note: sinceText,
+        child: _TodayGroup(footer: seen, children: rows),
+      );
+    }
     return Column(
       key: const ValueKey('today-news'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -194,22 +229,7 @@ class _TodayBlocks {
           note: sinceText,
         ),
         SizedBox(height: glass ? 8 : 10),
-        _TodayGroup(
-          footer: seen,
-          children: [
-            for (final item in items.take(6))
-              _TodayRow(
-                key: ValueKey(
-                  'today-news-${item.entry.kind.name}-${item.entry.id}',
-                ),
-                leading: item.leading,
-                over: item.detail,
-                title: item.title,
-                trailing: _newsWhen(context, item.entry.at, now),
-                onTap: item.onTap,
-              ),
-          ],
-        ),
+        _TodayGroup(footer: seen, children: rows),
       ],
     );
   }
@@ -365,7 +385,13 @@ class _TodayBlocks {
     return section(
       context.tr('todayRecentGrades'),
       _Pages.grades,
-      _RecentGrades(recent, settings: controller.gradeAverage),
+      desktop
+          ? _DesktopRecentGrades(
+              recent.take(4).toList(),
+              settings: controller.gradeAverage,
+              now: now,
+            )
+          : _RecentGrades(recent, settings: controller.gradeAverage),
       icon: Icons.school_rounded,
       tone: _GlassTones.grades,
       key: const ValueKey('today-recent-grades'),
@@ -420,6 +446,16 @@ class _TodayBlocks {
     final unread = data.messages.where((item) => item.unread).toList()
       ..sort((a, b) => b.receivedAt.compareTo(a.receivedAt));
     if (unread.isEmpty) return null;
+    if (desktop) {
+      return section(
+        context.tr('todayUnreadMessages'),
+        _Pages.messages,
+        _DesktopMessages(controller, unread.take(4).toList(), now: now),
+        icon: Icons.mail_rounded,
+        tone: _GlassTones.messages,
+        key: const ValueKey('today-messages'),
+      );
+    }
     if (!glass) {
       // On one card in Classic, a piece each in Expressive, as the lists.
       return section(

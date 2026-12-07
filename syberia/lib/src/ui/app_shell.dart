@@ -126,6 +126,8 @@ part 'shell/selection_bars.dart';
 part 'shell/month_calendar.dart';
 part 'shell/desktop_look.dart';
 part 'shell/desktop_shell.dart';
+part 'shell/desktop_layout.dart';
+part 'shell/desktop_today.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({required this.controller, super.key});
@@ -389,7 +391,7 @@ class _AppShellState extends State<AppShell> {
                   folded: forced || controller.sidebarFolded,
                   forced: forced,
                 ),
-                Expanded(child: body),
+                Expanded(child: _DesktopScope(child: body)),
               ],
             ),
           );

@@ -108,6 +108,9 @@ class _TodayState extends State<_Today> {
 
   @override
   Widget build(BuildContext context) {
+    if (_DesktopScope.of(context)) {
+      return _DesktopToday(widget.controller, now: DateTime.now());
+    }
     if (_TodayEditScope.editingOf(context)) {
       return _TodayEditor(widget.controller);
     }
@@ -231,19 +234,7 @@ class _LastSync extends StatelessWidget {
     final theme = Theme.of(context);
     final glass = _TodayLook.of(context) == _TodayLook.glass;
     final color = theme.colorScheme.onSurfaceVariant;
-    final last = controller.snapshot.lastSync;
-    final error = controller.error;
-    final calm = controller.syncing || error == null ? null : _calmError(error);
-    final when = _sameDay(last, now)
-        ? _time(last)
-        : '${_shortDate(context, last)}, ${_time(last)}';
-    final text = controller.syncing
-        ? context.tr('todayUpdating')
-        : calm != null
-        ? context.trArgs(calm, {'time': when})
-        : _sameDay(last, now)
-        ? context.trArgs('todayUpdatedAt', {'time': when})
-        : context.trArgs('todayUpdatedOn', {'date': when});
+    final (:text, :calm) = _lastSyncLine(context, controller, now);
     return Align(
       alignment: AlignmentDirectional.centerStart,
       child: InkWell(
@@ -278,6 +269,36 @@ class _LastSync extends StatelessWidget {
     );
   }
 }
+
+/// When data was last synced, as said under the date: "Updated at 17:05",
+/// or the calm line of a sync that failed for want of a connection, whose
+/// key is [calm].
+({String text, String? calm}) _lastSyncLine(
+  BuildContext context,
+  AppController controller,
+  DateTime now,
+) {
+  final last = controller.snapshot.lastSync;
+  final error = controller.error;
+  final calm = controller.syncing || error == null ? null : _calmError(error);
+  final when = _lastSyncWhen(context, last, now);
+  return (
+    text: controller.syncing
+        ? context.tr('todayUpdating')
+        : calm != null
+        ? context.trArgs(calm, {'time': when})
+        : _sameDay(last, now)
+        ? context.trArgs('todayUpdatedAt', {'time': when})
+        : context.trArgs('todayUpdatedOn', {'date': when}),
+    calm: calm,
+  );
+}
+
+/// The time of [last] sync, with its date when it was not today.
+String _lastSyncWhen(BuildContext context, DateTime last, DateTime now) =>
+    _sameDay(last, now)
+    ? _time(last)
+    : '${_shortDate(context, last)}, ${_time(last)}';
 
 class _UpdateBanner extends StatelessWidget {
   const _UpdateBanner(this.controller);

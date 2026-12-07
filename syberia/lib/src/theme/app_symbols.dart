@@ -56,6 +56,7 @@ abstract final class AppSymbols {
   static const dragIndicator = IconData(0xe945, fontFamily: fontFamily);
   static const edit = IconData(0xf097, fontFamily: fontFamily);
   static const editNote = IconData(0xe745, fontFamily: fontFamily);
+  static const editSquare = IconData(0xf88d, fontFamily: fontFamily);
   static const errorOutline = IconData(0xf8b6, fontFamily: fontFamily);
   static const event = IconData(0xe878, fontFamily: fontFamily);
   static const eventBusy = IconData(0xe615, fontFamily: fontFamily);
@@ -132,6 +133,7 @@ abstract final class AppSymbols {
   static const vpnLock = IconData(0xe62f, fontFamily: fontFamily);
   static const wbSunny = IconData(0xe430, fontFamily: fontFamily);
   static const widgets = IconData(0xe1bd, fontFamily: fontFamily);
+  static const wifiOff = IconData(0xe648, fontFamily: fontFamily);
 
   /// The symbol drawn in place of a Material icon the app uses.
   static IconData? of(IconData icon) => _fromMaterial[icon];
@@ -186,6 +188,7 @@ abstract final class AppSymbols {
     Icons.drag_indicator_rounded: dragIndicator,
     Icons.edit_note_rounded: editNote,
     Icons.edit_rounded: edit,
+    Icons.edit_square: editSquare,
     Icons.error_outline_rounded: errorOutline,
     Icons.event_busy_rounded: eventBusy,
     Icons.event_note_outlined: eventNote,
@@ -269,5 +272,6 @@ abstract final class AppSymbols {
     Icons.vpn_lock_rounded: vpnLock,
     Icons.wb_sunny_rounded: wbSunny,
     Icons.widgets_rounded: widgets,
+    Icons.wifi_off_rounded: wifiOff,
   };
 }
