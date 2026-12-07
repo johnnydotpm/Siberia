@@ -98,6 +98,7 @@ class AppRepository {
   /// Where a version before profiles kept its one student.
   static const _legacyProfileKey = 'active_profile_v1';
   static const _autoSyncKey = 'auto_sync_on_open_v1';
+  static const _sidebarFoldedKey = 'desktop_sidebar_folded_v1';
   static const _credentialKey = 'active_profile_credential';
   static const _localeKey = 'app_locale_v1';
   static const _attendanceChartStyleKey = 'attendance_chart_style_v1';
@@ -1101,6 +1102,13 @@ class AppRepository {
 
   Future<void> saveAutoSyncOnOpen(bool enabled) async =>
       (await _preferences).setBool(_autoSyncKey, enabled);
+
+  /// Whether the sidebar of the desktop layout shows only its icons.
+  Future<bool> loadSidebarFolded() async =>
+      (await _preferences).getBool(_sidebarFoldedKey) ?? false;
+
+  Future<void> saveSidebarFolded(bool folded) async =>
+      (await _preferences).setBool(_sidebarFoldedKey, folded);
 
   /// Signs out of every profile: their data, settings and logins go.
   Future<AppSnapshot> logout() async {

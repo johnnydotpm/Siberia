@@ -109,6 +109,7 @@ class AppController extends ChangeNotifier {
   SchoolNotificationSettings _notificationSettings =
       const SchoolNotificationSettings();
   bool _autoSyncOnOpen = true;
+  bool _sidebarFolded = false;
 
   /// Whether every profile in the view together is shown at once.
   bool _together = false;
@@ -553,6 +554,9 @@ class AppController extends ChangeNotifier {
   SchoolNotificationSettings get notificationSettings => _notificationSettings;
   bool get autoSyncOnOpen => _autoSyncOnOpen;
 
+  /// Whether the sidebar of the desktop layout shows only its icons.
+  bool get sidebarFolded => _sidebarFolded;
+
   /// Loads settings and the saved snapshot. It never waits on the network;
   /// [startAutoSync] refreshes the data once the app is on screen.
   Future<void> bootstrap() async {
@@ -607,6 +611,7 @@ class AppController extends ChangeNotifier {
     _todayTiles = await _repository.loadTodayTiles();
     _excuseSignature = await _repository.loadExcuseSignature();
     _autoSyncOnOpen = await _repository.loadAutoSyncOnOpen();
+    _sidebarFolded = await _repository.loadSidebarFolded();
   }
 
   /// The settings each profile keeps for itself.
@@ -1088,6 +1093,13 @@ class AppController extends ChangeNotifier {
     notifyListeners();
     await _repository.saveAutoSyncOnOpen(enabled);
     await configureBackground();
+  }
+
+  Future<void> setSidebarFolded(bool folded) async {
+    if (_sidebarFolded == folded) return;
+    _sidebarFolded = folded;
+    notifyListeners();
+    await _repository.saveSidebarFolded(folded);
   }
 
   Future<void> checkForUpdate() async {

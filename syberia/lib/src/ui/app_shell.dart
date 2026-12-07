@@ -124,6 +124,8 @@ part 'shell/together.dart';
 part 'shell/excuse.dart';
 part 'shell/selection_bars.dart';
 part 'shell/month_calendar.dart';
+part 'shell/desktop_look.dart';
+part 'shell/desktop_shell.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({required this.controller, super.key});
@@ -268,6 +270,8 @@ class _AppShellState extends State<AppShell> {
         // In the glass design the bars, compact sheets and menus are glass:
         // UIKit's own on iOS 26, drawn by Flutter elsewhere.
         final glass = GlassStyle.of(context);
+        // On a computer, the glass design's colours on a layout of its own.
+        final desktop = wide && glass && _onComputer;
         final expressive = ExpressiveStyle.of(context);
         // While messages are picked, the bars are about them: the count up
         // top with a way out, the actions in place of the tabs. A wide
@@ -345,20 +349,29 @@ class _AppShellState extends State<AppShell> {
                           children: pages,
                         ),
                       ),
-                      // Under the top bar, over the page.
-                      Positioned(
-                        top: 0,
-                        left: _Space.page,
-                        right: _Space.page,
-                        child: Builder(
-                          builder: (context) => Padding(
-                            padding: EdgeInsets.only(
-                              top: MediaQuery.paddingOf(context).top + 8,
+                      // On a computer, in the corner, clear of the page's
+                      // title and actions.
+                      if (desktop)
+                        PositionedDirectional(
+                          bottom: 24,
+                          end: 28,
+                          child: _SyncNewsBanner(controller),
+                        )
+                      else
+                        // Under the top bar, over the page.
+                        Positioned(
+                          top: 0,
+                          left: _Space.page,
+                          right: _Space.page,
+                          child: Builder(
+                            builder: (context) => Padding(
+                              padding: EdgeInsets.only(
+                                top: MediaQuery.paddingOf(context).top + 8,
+                              ),
+                              child: Center(child: _SyncNewsBanner(controller)),
                             ),
-                            child: Center(child: _SyncNewsBanner(controller)),
                           ),
                         ),
-                      ),
                     ],
                   ),
                 ),
@@ -366,6 +379,21 @@ class _AppShellState extends State<AppShell> {
             ),
           ),
         );
+        if (desktop) {
+          final forced = constraints.maxWidth < _DesktopSidebar.foldBelow;
+          return Scaffold(
+            body: Row(
+              children: [
+                _DesktopSidebar(
+                  controller: controller,
+                  folded: forced || controller.sidebarFolded,
+                  forced: forced,
+                ),
+                Expanded(child: body),
+              ],
+            ),
+          );
+        }
         if (wide) {
           return Scaffold(
             body: Row(

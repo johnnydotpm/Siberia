@@ -20,6 +20,10 @@ class AppLocalizations {
 
   static const _values = <String, Map<String, String>>{
     'pl': {
+      'navGroupStudy': 'Nauka',
+      'navGroupContact': 'Kontakt',
+      'sidebarCollapse': 'Zwiń menu',
+      'sidebarExpand': 'Rozwiń menu',
       'messageSendUncertain': "Wysyłka nie została potwierdzona. Sprawdź Wysłane przed ponowieniem.",
       "otherDiary": "Zmień dziennik",
       "chooseDiary": "Wybierz dziennik",
@@ -697,6 +701,10 @@ class AppLocalizations {
       'unexpectedError': 'Nieoczekiwany błąd.',
     },
     'en': {
+      'navGroupStudy': 'Study',
+      'navGroupContact': 'Contact',
+      'sidebarCollapse': 'Collapse menu',
+      'sidebarExpand': 'Expand menu',
       'messageSendUncertain':
           "Sending was not confirmed. Check Sent before trying again.",
       "otherDiary": "Change diary",
@@ -1368,6 +1376,10 @@ class AppLocalizations {
       'unexpectedError': 'Unexpected error.',
     },
     'ru': {
+      'navGroupStudy': 'Учёба',
+      'navGroupContact': 'Связь',
+      'sidebarCollapse': 'Свернуть меню',
+      'sidebarExpand': 'Развернуть меню',
       'messageSendUncertain':
           "Отправка не подтверждена. Проверьте Отправленные перед повтором.",
       "otherDiary": "Сменить дневник",
@@ -2043,6 +2055,10 @@ class AppLocalizations {
       'unexpectedError': 'Непредвиденная ошибка.',
     },
     'de': {
+      'navGroupStudy': 'Lernen',
+      'navGroupContact': 'Kontakt',
+      'sidebarCollapse': 'Menü einklappen',
+      'sidebarExpand': 'Menü ausklappen',
       'messageSendUncertain': "Versand nicht bestätigt. Vor einem erneuten Versuch Gesendet prüfen.",
       "otherDiary": "Tagebuch wechseln",
       "chooseDiary": "Tagebuch auswählen",
@@ -2725,6 +2741,10 @@ class AppLocalizations {
       'unexpectedError': 'Unerwarteter Fehler.',
     },
     'uk': {
+      'navGroupStudy': 'Навчання',
+      'navGroupContact': 'Зв’язок',
+      'sidebarCollapse': 'Згорнути меню',
+      'sidebarExpand': 'Розгорнути меню',
       'messageSendUncertain': "Надсилання не підтверджено. Перевірте Надіслані перед повторною спробою.",
       "otherDiary": "Змінити щоденник",
       "chooseDiary": "Виберіть щоденник",

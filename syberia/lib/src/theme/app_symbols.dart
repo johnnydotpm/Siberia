@@ -80,6 +80,7 @@ abstract final class AppSymbols {
   static const mailOutline = IconData(0xe159, fontFamily: fontFamily);
   static const markEmailRead = IconData(0xf18c, fontFamily: fontFamily);
   static const menu = IconData(0xe5d2, fontFamily: fontFamily);
+  static const menuOpen = IconData(0xe9bd, fontFamily: fontFamily);
   static const moreHoriz = IconData(0xe5d3, fontFamily: fontFamily);
   static const newReleases = IconData(0xef76, fontFamily: fontFamily);
   static const nightsStay = IconData(0xf174, fontFamily: fontFamily);
@@ -122,6 +123,7 @@ abstract final class AppSymbols {
   static const thumbUpAlt = IconData(0xf577, fontFamily: fontFamily);
   static const tune = IconData(0xe429, fontFamily: fontFamily);
   static const undo = IconData(0xe166, fontFamily: fontFamily);
+  static const unfoldMore = IconData(0xe5d7, fontFamily: fontFamily);
   static const viewAgenda = IconData(0xe8e9, fontFamily: fontFamily);
   static const viewList = IconData(0xe8ef, fontFamily: fontFamily);
   static const viewTimeline = IconData(0xeb85, fontFamily: fontFamily);
@@ -210,6 +212,8 @@ abstract final class AppSymbols {
     Icons.mail_outline_rounded: mailOutline,
     Icons.mail_rounded: mail,
     Icons.mark_email_read_rounded: markEmailRead,
+    Icons.menu_open_rounded: menuOpen,
+    Icons.menu_rounded: menu,
     Icons.more_horiz_rounded: moreHoriz,
     Icons.new_releases_rounded: newReleases,
     Icons.nights_stay_rounded: nightsStay,
@@ -242,6 +246,7 @@ abstract final class AppSymbols {
     Icons.search_off_rounded: searchOff,
     Icons.search_rounded: search,
     Icons.send_rounded: send,
+    Icons.settings_outlined: settings,
     Icons.settings_rounded: settings,
     Icons.short_text_rounded: shortText,
     Icons.space_dashboard_rounded: spaceDashboard,
@@ -255,6 +260,7 @@ abstract final class AppSymbols {
     Icons.thumb_up_alt_rounded: thumbUpAlt,
     Icons.tune_rounded: tune,
     Icons.undo_rounded: undo,
+    Icons.unfold_more_rounded: unfoldMore,
     Icons.view_agenda_rounded: viewAgenda,
     Icons.view_list_rounded: viewList,
     Icons.view_timeline_rounded: viewTimeline,
