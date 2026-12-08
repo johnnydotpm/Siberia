@@ -3567,8 +3567,11 @@ extension LocalizedError on BuildContext {
     }
     final code = error.errorCode;
     if (code == null) {
+      // Said in the user's language, with the technical text after it
+      // for a report: it is English, from the code that failed.
       final raw = error.raw?.trim();
-      return raw == null || raw.isEmpty ? tr('unexpectedError') : raw;
+      final unexpected = tr('unexpectedError');
+      return raw == null || raw.isEmpty ? unexpected : '$unexpected ($raw)';
     }
     final key = errorMessageKeys[code] ?? 'unexpectedError';
     final detail = error.detail;

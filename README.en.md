@@ -132,7 +132,6 @@ The application will be in `build/linux/x64/release/bundle`.
 ## TODO
 
 - Background synchronization on iOS (the periodic task currently registers on Android only)
-- Move Librus error messages into the localization layer (they are currently hardcoded in Polish in the client)
 - Expand unit and on-device integration tests
 - Further accessibility improvements
 - Split `lib/src/ui/app_shell.dart` into separate screen files

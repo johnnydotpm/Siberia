@@ -85,6 +85,36 @@ void main() {
     }
   });
 
+  testWidgets('an unexpected error is named in the user\'s language', (
+    tester,
+  ) async {
+    for (final locale in AppLocalizations.supportedLocales) {
+      late BuildContext context;
+      await tester.pumpWidget(
+        Localizations(
+          locale: locale,
+          delegates: const [
+            AppLocalizations.delegate,
+            DefaultWidgetsLocalizations.delegate,
+          ],
+          child: Builder(
+            builder: (inner) {
+              context = inner;
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+      final unexpected = AppLocalizations(locale).text('unexpectedError');
+      expect(
+        context.trError(const AppError(raw: 'Bad state: x')),
+        '$unexpected (Bad state: x)',
+      );
+      expect(context.trError(const AppError(raw: '  ')), unexpected);
+      expect(context.trError(const AppError()), unexpected);
+    }
+  });
+
   test('errors carrying a detail keep the placeholder in every locale', () {
     const keysWithDetail = [
       'portalRejected',
