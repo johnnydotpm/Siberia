@@ -12,7 +12,7 @@ void main() {
     () => SharedPreferences.setMockInitialValues({'app_design_v1': 'classic'}),
   );
 
-  test('new preferences default to separate lessons and hidden breaks, preserve the saved style and reset', () async {
+  test('new preferences default to separate lessons and shown breaks, preserve the saved style and reset', () async {
     SharedPreferences.setMockInitialValues({
       'timetable_view_v1': 'list',
       'today_layout_v1': [
@@ -26,18 +26,18 @@ void main() {
     final controller = await _controller();
     expect(controller.timetableView, TimetableView.list);
     expect(controller.mergeTimetableLessons, isFalse);
-    expect(controller.showTimetableBreaks, isFalse);
+    expect(controller.showTimetableBreaks, isTrue);
     expect(controller.todayLayout.blocks.first.block, TodayBlock.currentLesson);
     expect(controller.todayLayout.visible, isNot(contains(TodayBlock.grades)));
     await controller.setMergeTimetableLessons(true);
-    await controller.setShowTimetableBreaks(true);
+    await controller.setShowTimetableBreaks(false);
     final restored = await _controller();
     expect(restored.mergeTimetableLessons, isTrue);
-    expect(restored.showTimetableBreaks, isTrue);
+    expect(restored.showTimetableBreaks, isFalse);
     await restored.resetSettings();
     expect(restored.timetableView, TimetableView.timeline);
     expect(restored.mergeTimetableLessons, isFalse);
-    expect(restored.showTimetableBreaks, isFalse);
+    expect(restored.showTimetableBreaks, isTrue);
     expect(restored.todayLayout, TodayLayout.defaults);
     controller.dispose();
     restored.dispose();
@@ -66,9 +66,36 @@ void main() {
   void closeSheet(WidgetTester tester, String key) =>
       Navigator.of(tester.element(find.byKey(ValueKey(key)))).pop();
 
+  testWidgets('Breaks show by default in both timetable styles', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final controller = await _controller();
+    controller.selectTab(1);
+    await tester.pumpWidget(SyberiaApp(controller: controller));
+    await tester.pumpAndSettle();
+    expect(find.text('Break 5 min'), findsOneWidget);
+    expect(find.text('Long break · 20 min'), findsOneWidget);
+    await controller.setTimetableView(TimetableView.list);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('timetable-row-a1')), findsOneWidget);
+    expect(find.text('Break 5 min'), findsOneWidget);
+    expect(find.text('Long break · 20 min'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
   testWidgets(
     'Settings control both timetable styles, merging and even short breaks',
     (tester) async {
+      // Turned off once, so the switch turns them on.
+      SharedPreferences.setMockInitialValues({
+        'app_design_v1': 'classic',
+        'show_timetable_breaks_v1': false,
+      });
       tester.view.physicalSize = const Size(393, 852);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);

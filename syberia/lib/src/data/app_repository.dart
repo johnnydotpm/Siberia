@@ -1237,7 +1237,7 @@ class AppRepository {
       (await _preferences).setBool(_mergeTimetableLessonsKey, enabled);
 
   Future<bool> loadShowTimetableBreaks() async =>
-      (await _preferences).getBool(_showTimetableBreaksKey) ?? false;
+      (await _preferences).getBool(_showTimetableBreaksKey) ?? true;
 
   Future<void> saveShowTimetableBreaks(bool enabled) async =>
       (await _preferences).setBool(_showTimetableBreaksKey, enabled);

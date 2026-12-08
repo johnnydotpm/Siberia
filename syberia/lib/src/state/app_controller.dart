@@ -94,7 +94,7 @@ class AppController extends ChangeNotifier {
   Map<String, String> _subjectShortNames = const {};
   TimetableView _timetableView = TimetableView.timeline;
   bool _mergeTimetableLessons = false;
-  bool _showTimetableBreaks = false;
+  bool _showTimetableBreaks = true;
   GradesView _gradesView = GradesView.compact;
 
   /// Null until the user arranges Today: then it follows the role.

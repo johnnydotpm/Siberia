@@ -693,6 +693,8 @@ void main() {
       updatesEnabled: false,
     );
     await controller.bootstrap();
+    // The gap measured below is the bare one, without the break's label.
+    await controller.setShowTimetableBreaks(false);
     await tester.pumpWidget(SyberiaApp(controller: controller));
     controller.selectTab(1);
     await tester.pumpAndSettle();
