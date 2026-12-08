@@ -534,6 +534,27 @@ class _GlassNextPill extends StatelessWidget {
     final dark = theme.brightness == Brightness.dark;
     final muted = theme.colorScheme.onSurfaceVariant;
     final style = theme.textTheme.bodyLarge?.copyWith(fontSize: 15);
+    final large = _glassLargeText(context);
+    final marker = Container(
+      width: 8,
+      height: 8,
+      decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+    );
+    final lesson = Text.rich(
+      TextSpan(
+        text: subject,
+        style: const TextStyle(fontWeight: FontWeight.w600),
+        children: [
+          TextSpan(
+            text: ' · $details',
+            style: TextStyle(fontWeight: FontWeight.w400, color: muted),
+          ),
+        ],
+      ),
+      maxLines: large ? 2 : 1,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
     return Material(
       key: const ValueKey('today-now-next'),
       color: Colors.white.withValues(alpha: dark ? 0.08 : 0.8),
@@ -545,34 +566,40 @@ class _GlassNextPill extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Row(
             children: [
-              Text(label, style: style?.copyWith(color: muted)),
-              const SizedBox(width: 10),
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text.rich(
-                  TextSpan(
-                    text: subject,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+              // With large text the label stands above the lesson, which
+              // takes the whole width: beside it, the subject's name had
+              // no room left and broke in the middle of a word.
+              if (large)
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      TextSpan(
-                        text: ' · $details',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w400,
-                          color: muted,
-                        ),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: style?.copyWith(color: muted),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          marker,
+                        ],
                       ),
+                      const SizedBox(height: 2),
+                      lesson,
                     ],
                   ),
-                  maxLines: _glassLargeText(context) ? 2 : 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: style,
-                ),
-              ),
+                )
+              else ...[
+                Text(label, style: style?.copyWith(color: muted)),
+                const SizedBox(width: 10),
+                marker,
+                const SizedBox(width: 10),
+                Expanded(child: lesson),
+              ],
               AppIcon(Icons.chevron_right_rounded, size: 20, color: muted),
             ],
           ),
