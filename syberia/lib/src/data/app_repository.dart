@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -15,7 +16,9 @@ import '../domain/models.dart';
 import '../domain/today_news.dart';
 import '../domain/profiles.dart';
 import '../domain/parent.dart';
+import '../home_widget.dart';
 import '../homework_done.dart';
+import '../school_notifications.dart';
 import 'demo_data.dart';
 import 'diary_plugins.dart';
 import 'diary_plugin.dart';
@@ -836,6 +839,10 @@ class AppRepository {
     for (final key in _profileSettingKeys) {
       await preferences.remove(ProfileStore.key(key, profile.id));
     }
+    await SchoolNotificationService.clearProfileStorage(
+      preferences,
+      profile.id,
+    );
     await _profileStore.setNews(profile.id, false);
   }
 
@@ -1030,17 +1037,42 @@ class AppRepository {
   }
 
   /// The background check of every profile with notifications on. A profile
-  /// that cannot be fetched is left out.
+  /// that cannot be fetched is left out. When [partsFor] is given, each
+  /// profile fetches only the diary parts its own notification settings need.
+  /// When [timeout] is set (e.g. iOS BGAppRefreshTask budget), remaining
+  /// profiles are skipped once the budget is exhausted.
   Future<List<(SchoolProfile, AppSnapshot)>> fetchBackgroundSnapshots({
     Set<DiaryPart>? parts,
+    Set<DiaryPart>? Function(SchoolProfile profile)? partsFor,
+    Duration? timeout,
   }) async {
-    await _ensureReady();
+    if (_demo != null) return const [];
+    if (!await reloadAutoSyncOnOpen()) return const [];
+    await loadProfiles(reload: true);
     final results = <(SchoolProfile, AppSnapshot)>[];
+    final watch = timeout == null ? null : (Stopwatch()..start());
     for (final profile in _profiles) {
       if (!profile.notify) continue;
+      final profileParts = partsFor != null ? partsFor(profile) : parts;
+      if (profileParts != null && profileParts.isEmpty) continue;
+      Duration? remaining;
+      if (timeout != null) {
+        remaining = timeout - watch!.elapsed;
+        if (remaining <= Duration.zero) break;
+      }
       try {
-        final snapshot = await _backgroundSnapshot(profile, parts);
+        final call = _backgroundSnapshot(
+          profile,
+          profileParts,
+          checkedAutoSync: true,
+        );
+        final snapshot = remaining == null
+            ? await call
+            : await call.timeout(remaining);
         if (snapshot != null) results.add((profile, snapshot));
+      } on TimeoutException {
+        // Stop fetching further profiles once the OS time budget is spent.
+        break;
       } on Object {
         // The next check tries again.
       }
@@ -1058,12 +1090,25 @@ class AppRepository {
     ];
   }
 
+  /// Writes a refreshed home widget payload for the Android [SiberiaApplication]
+  /// listener when a headless WorkManager isolate has no [HomeWidgetChannel].
+  Future<void> saveBackgroundWidgetPayload(
+    String payload, {
+    Map<String, String> profiles = const {},
+  }) async {
+    await (await _preferences).setString(
+      HomeWidgetBridge.backgroundPayloadKey,
+      jsonEncode({'payload': payload, 'profiles': profiles}),
+    );
+  }
+
   Future<AppSnapshot?> _backgroundSnapshot(
     SchoolProfile profile,
-    Set<DiaryPart>? parts,
-  ) async {
+    Set<DiaryPart>? parts, {
+    bool checkedAutoSync = false,
+  }) async {
     if (_demo != null) return null;
-    if (!await loadAutoSyncOnOpen()) return null;
+    if (!checkedAutoSync && !await loadAutoSyncOnOpen()) return null;
     if (parts != null && parts.isEmpty) return null;
     final store = _storeFor(profile.id);
     final previous = await store.read();
@@ -1099,6 +1144,13 @@ class AppRepository {
 
   Future<bool> loadAutoSyncOnOpen() async =>
       (await _preferences).getBool(_autoSyncKey) ?? true;
+
+  /// Reloads preferences from disk before reading [loadAutoSyncOnOpen], for
+  /// background isolates that may outlive foreground preference changes.
+  Future<bool> reloadAutoSyncOnOpen() async {
+    await (await _preferences).reload();
+    return loadAutoSyncOnOpen();
+  }
 
   Future<void> saveAutoSyncOnOpen(bool enabled) async =>
       (await _preferences).setBool(_autoSyncKey, enabled);

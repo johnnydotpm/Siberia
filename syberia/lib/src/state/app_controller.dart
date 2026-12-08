@@ -174,6 +174,7 @@ class AppController extends ChangeNotifier {
       );
     }
     notifyListeners();
+    await configureBackground();
     await _updateReminders();
   }
 
@@ -183,7 +184,7 @@ class AppController extends ChangeNotifier {
   ) async {
     await _repository.setParentPreferences(id, preferences);
     _profiles = _repository.profiles;
-    await notifications?.cancelParentSchedules(profileOf(id));
+    await notifications?.rescheduleParentSchedules(profileOf(id));
     notifyListeners();
     await _updateReminders();
   }
@@ -566,9 +567,9 @@ class AppController extends ChangeNotifier {
   /// Loads settings and the saved snapshot. It never waits on the network;
   /// [startAutoSync] refreshes the data once the app is on screen.
   Future<void> bootstrap() async {
-    await _loadPreferences();
     _snapshot = await _repository.load();
     _profiles = _repository.profiles;
+    await _loadPreferences();
     await loadExcuseSent();
     if (await _repository.loadTogether() && canBeTogether) {
       _together = true;
@@ -667,13 +668,18 @@ class AppController extends ChangeNotifier {
 
   Future<void> configureBackground() async {
     try {
-      await backgroundScheduling?.call(
-        _autoSyncOnOpen &&
-            _notificationSettings.needsBackgroundCheck &&
-            snapshot.profile.connected &&
-            // Nothing to check when every profile has notifications off.
-            (_profiles.isEmpty || _profiles.any((profile) => profile.notify)),
-      );
+      final scheduler = backgroundScheduling;
+      if (scheduler == null) return;
+      var shouldRun = _autoSyncOnOpen && snapshot.profile.connected;
+      if (shouldRun) {
+        final service = notifications;
+        shouldRun = service != null
+            ? await anyProfileNeedsBackgroundCheck(_profiles, service)
+            : _notificationSettings.needsBackgroundCheck &&
+                  (_profiles.isEmpty ||
+                      _profiles.any((profile) => profile.notify));
+      }
+      await scheduler(shouldRun);
     } on Object {
       // The manual sync button remains usable if scheduling is unavailable.
     }
@@ -963,9 +969,15 @@ class AppController extends ChangeNotifier {
         !(_together && _isTogether(profileId)) &&
         _profiles.any((profile) => profile.id == profileId)) {
       await switchProfile(profileId);
+    } else {
+      await refreshProfiles();
     }
     selectTab(target.category.tabIndex);
   }
+
+  /// Inspects whether the OS currently allows notifications without prompting.
+  Future<bool?> checkNotificationPermission() async =>
+      await notifications?.checkPermission();
 
   Future<bool> requestNotificationPermissionIfEnabled() async {
     // During the first setup its notifications step asks, saying why.
@@ -1234,11 +1246,17 @@ class AppController extends ChangeNotifier {
     final checked = await checkProfilesInBackground(
       _repository,
       service,
-      await service.loadSettings(),
+      null,
+      homeWidget: homeWidget,
+      source: 'manual',
     );
     await refreshProfiles();
     return checked;
   }
+
+  /// For the debug menu: non-sensitive metadata of the latest background run.
+  Future<BackgroundCheckRecord?> loadLastBackgroundCheck() =>
+      BackgroundCheckRecord.load();
 
   /// For the debug menu: when each profile last synced, in the profiles'
   /// order.
@@ -1595,6 +1613,7 @@ class AppController extends ChangeNotifier {
     notifyListeners();
     _updateHomeWidget();
     await _repository.saveLocale(locale?.languageCode);
+    unawaited(_updateReminders());
   }
 
   Future<void> setAttendanceChartStyle(AttendanceChartStyle style) async {
@@ -1981,8 +2000,8 @@ class AppController extends ChangeNotifier {
     if (!_together && activeProfile?.id == profileId) return;
     _leaveTogether();
     _snapshot = await _repository.switchProfile(profileId);
-    await _loadProfileSettings();
     _profiles = _repository.profiles;
+    await _loadProfileSettings();
     _syncNews = null;
     _forgetSentMessages();
     _error = null;
@@ -2000,13 +2019,37 @@ class AppController extends ChangeNotifier {
     unawaited(_repository.setProfileNews(profileId, false));
   }
 
-  /// Reads the profiles and their news again, as the background check may
-  /// have changed them while the app was away.
+  /// Reads the profiles, their news, and any fresher snapshots saved by the
+  /// background check while the app was away.
   Future<void> refreshProfiles() async {
     if (isDemo) return;
     final profiles = await _repository.loadProfiles(reload: true);
     final news = await _repository.loadProfileNews(reload: true);
     _profiles = profiles;
+    var snapshotUpdated = false;
+    if (_together) {
+      final updatedParts = Map<String, AppSnapshot>.of(_parts);
+      for (final profile in togetherProfiles) {
+        final disk = await _repository.loadProfileSnapshot(profile.id);
+        final current = updatedParts[profile.id];
+        if (current == null || disk.lastSync.isAfter(current.lastSync)) {
+          updatedParts[profile.id] = current == null
+              ? disk
+              : disk.copyWith(sentMessages: current.sentMessages);
+          snapshotUpdated = true;
+        }
+      }
+      if (snapshotUpdated) {
+        _parts = updatedParts;
+        _mergeParts();
+      }
+    } else if (activeProfile case final open?) {
+      final disk = await _repository.loadProfileSnapshot(open.id);
+      if (disk.lastSync.isAfter(snapshot.lastSync)) {
+        _snapshot = disk.copyWith(sentMessages: snapshot.sentMessages);
+        snapshotUpdated = true;
+      }
+    }
     // What is on screen is seen: the open profile, or every one together.
     final shown = _together
         ? {for (final profile in togetherProfiles) profile.id}
@@ -2016,6 +2059,7 @@ class AppController extends ChangeNotifier {
       unawaited(_repository.setProfileNews(id, false));
     }
     notifyListeners();
+    if (snapshotUpdated) _updateHomeWidget();
   }
 
   /// The students of the phone's Librus logins that have no profile yet.
@@ -2185,10 +2229,10 @@ class AppController extends ChangeNotifier {
       final synced = await _repository.syncProfile(first.id);
       _leaveTogether();
       _snapshot = synced;
+      _profiles = _repository.profiles;
       await _loadProfileSettings();
       _forgetSentMessages();
       _syncNews = null;
-      _profiles = _repository.profiles;
       _seeNews(first.id);
       await _recordNotifications();
       _updateHomeWidget();
@@ -2246,10 +2290,10 @@ class AppController extends ChangeNotifier {
       }
       rethrow;
     }
+    _profiles = _repository.profiles;
     await _loadProfileSettings();
     _syncNews = null;
     _forgetSentMessages();
-    _profiles = _repository.profiles;
     _seeNews(first.id);
     await _recordNotifications();
     _updateHomeWidget();
@@ -2274,7 +2318,7 @@ class AppController extends ChangeNotifier {
   /// Removes the profile [profileId] and its data from the phone. Librus
   /// keeps everything. The last one leaves the app signed out.
   Future<void> removeProfile(String profileId) async {
-    await notifications?.cancelParentSchedules(profileOf(profileId));
+    await notifications?.cancelProfileNotifications(profileOf(profileId));
     final open = activeProfile?.id == profileId;
     final remaining = await _repository.removeProfile(profileId);
     _profiles = _repository.profiles;
@@ -2305,6 +2349,7 @@ class AppController extends ChangeNotifier {
     await _repository.renameProfile(profileId, label);
     _profiles = _repository.profiles;
     notifyListeners();
+    unawaited(_updateReminders());
   }
 
   Future<void> setProfileColor(String profileId, int color) async {
@@ -2494,7 +2539,7 @@ class AppController extends ChangeNotifier {
   /// Signs out of every profile: their data and logins leave the phone.
   Future<void> logout() async {
     for (final profile in profiles) {
-      await notifications?.cancelParentSchedules(profile);
+      await notifications?.cancelProfileNotifications(profile);
     }
     _leaveTogether();
     _snapshot = await _repository.logout();

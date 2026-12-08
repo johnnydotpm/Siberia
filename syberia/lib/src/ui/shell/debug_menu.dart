@@ -60,6 +60,7 @@ class _DebugMenuState extends State<_DebugMenu> {
         ? 'web'
         : '${defaultTargetPlatform.name} ${Platform.operatingSystemVersion}';
     final syncs = await controller.profileSyncTimes();
+    final lastBg = await controller.loadLastBackgroundCheck();
     return {
       'Version': '${AppBuildInfo.version} (${AppBuildInfo.shortCommit})',
       'Platform': platform,
@@ -74,6 +75,12 @@ class _DebugMenuState extends State<_DebugMenu> {
         'Profile ${index + 1} synced': at.millisecondsSinceEpoch == 0
             ? 'never'
             : _debugTime(at),
+      'Last background check': lastBg == null
+          ? 'never'
+          : lastBg.error != null
+          ? '${_debugTime(lastBg.at)} · ${lastBg.source} · error (${lastBg.error})'
+          : '${_debugTime(lastBg.at)} · ${lastBg.source} · '
+                '${lastBg.checked} fetched, ${lastBg.notified} notified',
       'Logo': BrandEvents.override == null
           ? BrandEvents.today().name
           : '${BrandEvents.override!.name} (chosen here)',
@@ -235,6 +242,7 @@ class _DebugMenuState extends State<_DebugMenu> {
     setState(() {
       _checking = false;
       _checked = result;
+      _about = _readAbout();
       _reminders = _controller.scheduledReminders();
     });
   }

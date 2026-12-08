@@ -22,8 +22,8 @@ class _Presenter implements SchoolNotificationPresenter {
     required String body,
     int? id,
     NotificationTarget? target,
+    String? channelId,
     String? channelName,
-    bool silent = false,
   }) async {}
 
   @override

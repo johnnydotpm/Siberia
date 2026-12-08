@@ -65,7 +65,6 @@ String buildHomeWidgetPayload(
   });
 }
 
-/// The student's own short name for [subject], if they gave it one.
 /// The student's short name for [subject], or the subject with a capital
 /// first letter: some schools write every subject in lower case.
 String displaySubject(String subject, Map<String, String> shortNames) {
@@ -239,13 +238,26 @@ class HomeWidgetBridge {
   bool get configurableInApp =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
+  /// SharedPreferences key used by headless Android background workers when
+  /// [MainActivity]'s MethodChannel is not attached.
+  static const backgroundPayloadKey = 'background_widget_payload_v1';
+
   /// Gives the widgets [payload], the lessons of the profile chosen for
   /// widgets. On Android each widget can show another profile, so
   /// [profiles] holds every profile's lessons by its id.
   Future<void> update(
     String payload, {
     Map<String, String> profiles = const {},
-  }) => _invoke<void>('update', {
+  }) async {
+    await tryUpdate(payload, profiles: profiles);
+  }
+
+  /// Like [update], returning true when the native widget channel accepted the
+  /// update and false when unavailable (e.g. a headless Android worker).
+  Future<bool> tryUpdate(
+    String payload, {
+    Map<String, String> profiles = const {},
+  }) => _invokeOk('update', {
     'payload': payload,
     if (configurableInApp) 'profiles': profiles,
   });
@@ -331,6 +343,18 @@ class HomeWidgetBridge {
     } on PlatformException {
       // A widget that cannot be refreshed must not disturb the app.
       return null;
+    }
+  }
+
+  Future<bool> _invokeOk(String method, [Object? arguments]) async {
+    if (!_supported) return false;
+    try {
+      await _channel.invokeMethod<void>(method, arguments);
+      return true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
     }
   }
 }

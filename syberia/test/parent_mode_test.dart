@@ -66,6 +66,7 @@ class _Presenter
         SchoolNotificationPresenter,
         DeferredSchoolNotificationPresenter {
   final shown = <String>[];
+  final shownChannels = <(String?, String?)>[];
   final pending = <int, _Deferred>{};
   @override
   Future<void> initialize() async {}
@@ -89,9 +90,11 @@ class _Presenter
     required String body,
     int? id,
     NotificationTarget? target,
+    String? channelId,
     String? channelName,
   }) async {
     shown.add(title);
+    shownChannels.add((channelId, channelName));
   }
 
   @override
@@ -279,6 +282,58 @@ void main() {
     expect(presenter.pending[5000]!.at, DateTime(2026, 10, 31, 19));
     expect(presenter.pending[5000]!.body, contains('1'));
     expect(presenter.pending[5000]!.body, isNot(contains('4')));
+  });
+  test('immediate parent digest uses the parent channel and does not overwrite '
+      'the grades channel', () async {
+    final presenter = _Presenter();
+    final service = SchoolNotificationService(
+      presenter,
+      clock: () => DateTime(2026, 10, 30, 19, 30),
+    );
+    final profile = _profile.copyWith(
+      parentPreferences: const ParentPreferences(digest: true, quiet: false),
+    );
+    await service.processSnapshot(_grades(0), profile: profile);
+    await service.processSnapshot(_grades(1), profile: profile);
+    expect(presenter.shown, hasLength(1));
+    expect(presenter.shownChannels.single.$1, 'siberiagb_parent');
+    expect(presenter.shownChannels.single.$2, isNotNull);
+    expect(presenter.shownChannels.single.$2, isNot(contains('Anna')));
+  });
+  test('changing digest time or quiet hours reschedules queued parent alerts '
+      'instead of losing them', () async {
+    final presenter = _Presenter();
+    final now = DateTime(2026, 10, 30, 17);
+    final service = SchoolNotificationService(presenter, clock: () => now);
+    final profile = _profile.copyWith(
+      parentPreferences: const ParentPreferences(
+        digest: true,
+        digestAt: 19 * 60,
+      ),
+    );
+    await service.processSnapshot(_grades(0), profile: profile);
+    await service.processSnapshot(_grades(2), profile: profile);
+    expect(presenter.pending[5000]!.at, DateTime(2026, 10, 30, 19));
+
+    // Moving the digest to 20:30 reschedules the already-accumulated grades.
+    await service.rescheduleParentSchedules(
+      profile.copyWith(
+        parentPreferences: const ParentPreferences(
+          digest: true,
+          digestAt: 20 * 60 + 30,
+        ),
+      ),
+    );
+    expect(presenter.pending[5000]!.at, DateTime(2026, 10, 30, 20, 30));
+    expect(presenter.pending[5000]!.body, contains('2'));
+
+    // Turning digest off cancels and clears it.
+    await service.rescheduleParentSchedules(
+      profile.copyWith(
+        parentPreferences: const ParentPreferences(digest: false),
+      ),
+    );
+    expect(presenter.pending[5000], isNull);
   });
   test(
     'role change persists and does not change the mailbox used for sending',

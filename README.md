@@ -131,7 +131,6 @@ Gotowa aplikacja znajduje się w `build/linux/x64/release/bundle`.
 
 ## TODO
 
-- Synchronizacja w tle na iOS (obecnie zadanie okresowe rejestruje się tylko na Androidzie)
 - Rozszerzenie testów jednostkowych i testów integracyjnych na urządzeniach
 - Dalsze usprawnienia dostępności interfejsu
 - Podział `lib/src/ui/app_shell.dart` na osobne pliki ekranów

@@ -227,14 +227,16 @@ abstract class SchoolNotificationPresenter {
   Future<bool> requestPermission();
 
   /// Shows a notification of [category]. [id] replaces an earlier one with
-  /// the same number; [target] is what a tap opens; [channelName] names the
-  /// category in the system settings. Each falls back to the category.
+  /// the same number; [target] is what a tap opens; [channelId] and
+  /// [channelName] select and name the Android channel in system settings.
+  /// Each falls back to the category.
   Future<void> show({
     required SchoolNotificationCategory category,
     required String title,
     required String body,
     int? id,
     NotificationTarget? target,
+    String? channelId,
     String? channelName,
   });
 
@@ -266,17 +268,28 @@ abstract interface class DeferredSchoolNotificationPresenter {
   Future<void> cancelDeferred(int id);
 }
 
+/// Optional capability to inspect OS notification permission without prompting.
+abstract interface class NotificationPermissionInspector {
+  /// True when the OS currently allows notifications, false when denied,
+  /// or null when the platform cannot report it.
+  Future<bool?> areNotificationsAllowed();
+}
+
 class FlutterSchoolNotificationPresenter
     implements
         SchoolNotificationPresenter,
-        DeferredSchoolNotificationPresenter {
+        DeferredSchoolNotificationPresenter,
+        NotificationPermissionInspector {
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
   void Function(NotificationTarget)? _tapCallback;
   bool _ready = false;
+  String? _lastRemindersSignature;
+  final Map<int, String> _lastReminderSlots = {};
 
   @override
   Future<void> initialize() async {
+    if (_ready) return;
     try {
       await _plugin.initialize(
         settings: const InitializationSettings(
@@ -307,6 +320,39 @@ class FlutterSchoolNotificationPresenter
       _ready = true;
     } on Object {
       // Notifications must not prevent the rest of the app from opening.
+    }
+  }
+
+  @override
+  Future<bool?> areNotificationsAllowed() async {
+    if (!_ready || kIsWeb) return null;
+    try {
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        return await _plugin
+            .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin
+            >()
+            ?.areNotificationsEnabled();
+      }
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        final status = await _plugin
+            .resolvePlatformSpecificImplementation<
+              IOSFlutterLocalNotificationsPlugin
+            >()
+            ?.checkPermissions();
+        return status?.isEnabled;
+      }
+      if (defaultTargetPlatform == TargetPlatform.macOS) {
+        final status = await _plugin
+            .resolvePlatformSpecificImplementation<
+              MacOSFlutterLocalNotificationsPlugin
+            >()
+            ?.checkPermissions();
+        return status?.isEnabled;
+      }
+      return null;
+    } on Object {
+      return null;
     }
   }
 
@@ -359,24 +405,33 @@ class FlutterSchoolNotificationPresenter
     required String body,
     int? id,
     NotificationTarget? target,
+    String? channelId,
     String? channelName,
   }) async {
     if (!_ready) return;
+    final resolvedChannelId = channelId ?? 'siberiagb_${category.name}';
     final channel = channelName ?? title;
+    final resolvedTarget = target ?? NotificationTarget(category);
+    final threadId = resolvedTarget.profileId == null
+        ? resolvedChannelId
+        : '${resolvedChannelId}_${resolvedTarget.profileId}';
+    final darwin = DarwinNotificationDetails(threadIdentifier: threadId);
     await _plugin.show(
       id: id ?? notificationId(category),
       title: title,
       body: body,
-      payload: (target ?? NotificationTarget(category)).payload,
+      payload: resolvedTarget.payload,
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
-          'siberiagb_${category.name}',
+          resolvedChannelId,
           channel,
           channelDescription: 'SiberiaGB: $channel',
           importance: Importance.defaultImportance,
           priority: Priority.defaultPriority,
+          styleInformation: BigTextStyleInformation(body),
         ),
-        iOS: const DarwinNotificationDetails(),
+        iOS: darwin,
+        macOS: darwin,
       ),
     );
   }
@@ -396,23 +451,18 @@ class FlutterSchoolNotificationPresenter
     required String channelName,
   }) async {
     if (!_ready || !_canSchedule) return;
-    await _plugin.zonedSchedule(
+    final threadId = target.profileId == null
+        ? 'siberiagb_parent'
+        : 'siberiagb_parent_${target.profileId}';
+    await _zonedSchedule(
       id: id,
-      scheduledDate: tz.TZDateTime.from(at, tz.UTC),
+      at: at,
       title: title,
       body: body,
       payload: target.payload,
-      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-      notificationDetails: NotificationDetails(
-        android: AndroidNotificationDetails(
-          'siberiagb_parent',
-          channelName,
-          importance: Importance.defaultImportance,
-          priority: Priority.defaultPriority,
-          styleInformation: BigTextStyleInformation(body),
-        ),
-        iOS: const DarwinNotificationDetails(),
-      ),
+      channelId: 'siberiagb_parent',
+      channelName: channelName,
+      threadId: threadId,
     );
   }
 
@@ -429,63 +479,136 @@ class FlutterSchoolNotificationPresenter
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
 
+  Future<void> _zonedSchedule({
+    required int id,
+    required DateTime at,
+    required String title,
+    required String body,
+    required String payload,
+    required String channelId,
+    required String channelName,
+    required String threadId,
+  }) async {
+    Future<void> schedule() => _plugin.zonedSchedule(
+      id: id,
+      // A point in time, so no time zone database is needed: the local
+      // time was turned into it when the notification was built.
+      scheduledDate: tz.TZDateTime.from(at, tz.UTC),
+      title: title,
+      body: body,
+      payload: payload,
+      androidScheduleMode: _exactAlarms
+          ? AndroidScheduleMode.exactAllowWhileIdle
+          : AndroidScheduleMode.inexactAllowWhileIdle,
+      notificationDetails: NotificationDetails(
+        android: AndroidNotificationDetails(
+          channelId,
+          channelName,
+          channelDescription: 'SiberiaGB: $channelName',
+          importance: Importance.defaultImportance,
+          priority: Priority.defaultPriority,
+          styleInformation: BigTextStyleInformation(body),
+        ),
+        iOS: DarwinNotificationDetails(threadIdentifier: threadId),
+      ),
+    );
+    try {
+      await schedule();
+    } on PlatformException catch (error) {
+      if (!_exactAlarms || error.code != 'exact_alarms_not_permitted') {
+        rethrow;
+      }
+      _exactAlarms = false;
+      await schedule();
+    }
+  }
+
   @override
   Future<void> scheduleReminders(
     List<TestReminder> reminders, {
     required String channelName,
   }) async {
     if (!_ready || !_canSchedule) return;
+    final planned = reminders.take(maxTestReminders).toList(growable: false);
+    final slotKeys = <int, String>{
+      for (final (index, reminder) in planned.indexed)
+        index:
+            '${reminder.at.millisecondsSinceEpoch}|${reminder.title}|'
+            '${reminder.body}|${reminder.profileId ?? ''}|$channelName',
+    };
+    final signature = slotKeys.values.join('\n');
+
+    final existingById = <int, PendingNotificationRequest>{};
     try {
       for (final pending in await _plugin.pendingNotificationRequests()) {
         if (pending.id >= _firstReminderId &&
             pending.id < _firstReminderId + maxTestReminders) {
-          await _plugin.cancel(id: pending.id);
+          existingById[pending.id] = pending;
         }
       }
     } on Object {
-      // A reminder that could not be cancelled is replaced below, by id.
+      // Fall back to rescheduling every slot below.
     }
-    for (final (index, reminder) in reminders.take(maxTestReminders).indexed) {
-      Future<void> schedule() => _plugin.zonedSchedule(
-        id: _firstReminderId + index,
-        // A point in time, so no time zone database is needed: the local
-        // time was turned into it when the reminder was made.
-        scheduledDate: tz.TZDateTime.from(reminder.at, tz.UTC),
-        title: reminder.title,
-        body: reminder.body,
-        payload: NotificationTarget(
-          SchoolNotificationCategory.events,
-          profileId: reminder.profileId,
-        ).payload,
-        androidScheduleMode: _exactAlarms
-            ? AndroidScheduleMode.exactAllowWhileIdle
-            : AndroidScheduleMode.inexactAllowWhileIdle,
-        notificationDetails: NotificationDetails(
-          android: AndroidNotificationDetails(
-            'siberiagb_test_reminders',
-            channelName,
-            channelDescription: 'SiberiaGB: $channelName',
-            importance: Importance.defaultImportance,
-            priority: Priority.defaultPriority,
-            styleInformation: BigTextStyleInformation(reminder.body),
-          ),
-          iOS: const DarwinNotificationDetails(),
-        ),
-      );
-      try {
+
+    // Skip platform calls completely when the OS already holds this exact set.
+    if (_lastRemindersSignature == signature &&
+        existingById.length == planned.length) {
+      return;
+    }
+
+    // Cancel only trailing slots that are no longer needed; active slots are
+    // replaced in place by id.
+    for (final id in existingById.keys) {
+      if (id >= _firstReminderId + planned.length) {
         try {
-          await schedule();
-        } on PlatformException catch (error) {
-          if (!_exactAlarms || error.code != 'exact_alarms_not_permitted') {
-            rethrow;
-          }
-          _exactAlarms = false;
-          await schedule();
+          await _plugin.cancel(id: id);
+        } on Object {
+          // Best effort cleanup of stale reminders.
         }
+      }
+    }
+
+    var allSucceeded = true;
+    final nextSlots = <int, String>{};
+    for (final (index, reminder) in planned.indexed) {
+      final id = _firstReminderId + index;
+      final key = slotKeys[index]!;
+      final payload = NotificationTarget(
+        SchoolNotificationCategory.events,
+        profileId: reminder.profileId,
+      ).payload;
+      final existing = existingById[id];
+      if (_lastReminderSlots[index] == key &&
+          existing != null &&
+          existing.title == reminder.title &&
+          existing.body == reminder.body &&
+          existing.payload == payload) {
+        nextSlots[index] = key;
+        continue;
+      }
+      try {
+        await _zonedSchedule(
+          id: id,
+          at: reminder.at,
+          title: reminder.title,
+          body: reminder.body,
+          payload: payload,
+          channelId: 'siberiagb_test_reminders',
+          channelName: channelName,
+          threadId: reminder.profileId == null
+              ? 'siberiagb_test_reminders'
+              : 'siberiagb_test_reminders_${reminder.profileId}',
+        );
+        nextSlots[index] = key;
       } on Object {
+        allSucceeded = false;
         // One reminder that cannot be scheduled leaves the others.
       }
     }
+    _lastReminderSlots
+      ..clear()
+      ..addAll(nextSlots);
+    _lastRemindersSignature = allSucceeded ? signature : null;
   }
 
   @override
@@ -527,6 +650,59 @@ class SchoolNotificationService {
 
   static const _settingsPrefix = 'school_notifications_v1_';
   static const _seenPrefix = 'school_notifications_seen_v1_';
+  static const _parentChannelId = 'siberiagb_parent';
+
+  /// Notification ids from here on are the debug menu's samples.
+  static const _firstSampleId = 900;
+
+  /// Deferred parent quiet-hours alerts: ten slots per profile.
+  static const _firstQuietId = 3000;
+
+  /// Deferred or immediate parent evening digest: one id per profile.
+  static const _firstDigestId = 5000;
+
+  static int _quietId(int slot, SchoolNotificationCategory category) =>
+      _firstQuietId + slot * 10 + category.index;
+
+  static int _digestId(int slot) => _firstDigestId + slot;
+
+  static String _digestKey(String profileId) => 'parent_digest_v1_$profileId';
+  static String _digestScheduledKey(String profileId) =>
+      'parent_digest_v1_${profileId}_scheduled';
+  static String _quietKey(
+    String profileId,
+    SchoolNotificationCategory category,
+  ) => 'parent_quiet_v1_${profileId}_${category.name}';
+
+  /// Removes all persisted notification state (seen markers, pending digest
+  /// and quiet-hours counters) belonging to [profileId].
+  static Future<void> clearProfileStorage(
+    SharedPreferences prefs,
+    String profileId,
+  ) async {
+    await prefs.remove('$_seenPrefix$profileId');
+    await _clearParentStorage(prefs, profileId);
+  }
+
+  static Future<void> _clearParentStorage(
+    SharedPreferences prefs,
+    String profileId, {
+    bool digest = true,
+    bool quiet = true,
+  }) async {
+    if (digest) {
+      await prefs.remove(_digestKey(profileId));
+      await prefs.remove(_digestScheduledKey(profileId));
+    }
+    if (quiet) {
+      for (final category in SchoolNotificationCategory.values) {
+        final key = _quietKey(profileId, category);
+        await prefs.remove(key);
+        await prefs.remove('${key}_release');
+        await prefs.remove('${key}_body');
+      }
+    }
+  }
 
   final DateTime Function() _clock;
   final SchoolNotificationPresenter _presenter;
@@ -539,8 +715,14 @@ class SchoolNotificationService {
   void onTap(void Function(NotificationTarget) callback) =>
       _presenter.onTap(callback);
 
-  /// Notification ids from here on are the debug menu's samples.
-  static const _firstSampleId = 900;
+  /// Inspects current OS notification permission without showing a prompt.
+  /// Returns null when the presenter cannot inspect it.
+  Future<bool?> checkPermission() async {
+    if (_presenter case final NotificationPermissionInspector inspector) {
+      return inspector.areNotificationsAllowed();
+    }
+    return null;
+  }
 
   /// A sample of [category]'s notification, in that category's channel, for
   /// the debug menu; it replaces the category's previous sample.
@@ -559,9 +741,13 @@ class SchoolNotificationService {
   /// The test reminders the phone holds now.
   Future<List<String>> scheduledReminders() => _presenter.scheduledReminders();
 
-  Future<SchoolNotificationSettings> loadSettings() async {
+  Future<SchoolNotificationSettings> loadSettings({bool reload = true}) async {
     final preferences = await _preferences;
-    await preferences.reload();
+    if (reload) await preferences.reload();
+    return _readSettings(preferences);
+  }
+
+  SchoolNotificationSettings _readSettings(SharedPreferences preferences) {
     const defaults = TestReminderSettings();
     int? minutes(String key) {
       final value = preferences.getInt('$_settingsPrefix$key');
@@ -603,11 +789,20 @@ class SchoolNotificationService {
 
   /// Parent defaults apply only to choices the user has not saved explicitly.
   Future<SchoolNotificationSettings> settingsForProfile(
-    SchoolProfile? profile,
-  ) async {
-    final settings = await loadSettings();
-    if (profile?.role != ProfileRole.parent) return settings;
+    SchoolProfile? profile, {
+    bool reload = true,
+  }) async {
     final prefs = await _preferences;
+    if (reload) await prefs.reload();
+    return _settingsForProfileFrom(prefs, profile);
+  }
+
+  SchoolNotificationSettings _settingsForProfileFrom(
+    SharedPreferences prefs,
+    SchoolProfile? profile,
+  ) {
+    final settings = _readSettings(prefs);
+    if (profile?.role != ProfileRole.parent) return settings;
     return SchoolNotificationSettings(
       enabled: settings.enabled,
       categories: {
@@ -631,17 +826,137 @@ class SchoolNotificationService {
     );
   }
 
-  Future<void> cancelParentSchedules(SchoolProfile? profile) async {
+  Future<void> cancelParentSchedules(
+    SchoolProfile? profile, {
+    bool clearState = true,
+  }) async {
     if (profile == null) return;
-    final presenter = _presenter;
-    if (presenter is! DeferredSchoolNotificationPresenter) return;
-    for (final id in [
-      5000 + profile.slot,
-      for (var i = 0; i < 8; i++) 3000 + profile.slot * 10 + i,
-    ]) {
-      await (presenter as DeferredSchoolNotificationPresenter).cancelDeferred(
-        id,
-      );
+    if (_presenter case final DeferredSchoolNotificationPresenter deferred) {
+      await deferred.cancelDeferred(_digestId(profile.slot));
+      for (final category in SchoolNotificationCategory.values) {
+        await deferred.cancelDeferred(_quietId(profile.slot, category));
+      }
+    }
+    if (clearState) {
+      await _clearParentStorage(await _preferences, profile.id);
+    }
+  }
+
+  /// Cancels both delivered category alerts and deferred parent notifications
+  /// for [profile] (e.g. when the profile is removed or signed out).
+  Future<void> cancelProfileNotifications(SchoolProfile? profile) async {
+    if (profile == null) return;
+    await cancelParentSchedules(profile, clearState: true);
+    if (_presenter case final DeferredSchoolNotificationPresenter deferred) {
+      for (final category in SchoolNotificationCategory.values) {
+        await deferred.cancelDeferred(
+          notificationId(category, slot: profile.slot),
+        );
+      }
+    }
+  }
+
+  /// Re-applies [profile]'s updated parent quiet-hours and digest preferences
+  /// to any alerts already queued for today so time changes reschedule rather
+  /// than drop accumulated notifications.
+  Future<void> rescheduleParentSchedules(SchoolProfile? profile) async {
+    if (profile == null) return;
+    final prefs = await _preferences;
+    final settings = _settingsForProfileFrom(prefs, profile);
+    if (profile.role != ProfileRole.parent ||
+        !profile.notify ||
+        !settings.enabled) {
+      await cancelParentSchedules(profile, clearState: true);
+      return;
+    }
+    final config = profile.parentPreferences;
+    final deferred = _presenter is DeferredSchoolNotificationPresenter
+        ? _presenter as DeferredSchoolNotificationPresenter
+        : null;
+    final translations = _translationsFrom(prefs);
+    final now = _clock();
+
+    // 1. Evening digest: cancel if turned off, or reschedule accumulated items.
+    if (!config.digest) {
+      await deferred?.cancelDeferred(_digestId(profile.slot));
+      await _clearParentStorage(prefs, profile.id, digest: true, quiet: false);
+    } else {
+      await deferred?.cancelDeferred(_digestId(profile.slot));
+      final saved = _readDigestCache(prefs, profile.id);
+      if (saved != null && saved.$2.isNotEmpty) {
+        await prefs.remove(_digestScheduledKey(profile.id));
+        await _scheduleDigestCounts(
+          profile: profile,
+          counts: saved.$2,
+          translations: translations,
+          prefs: prefs,
+          now: now,
+        );
+      }
+    }
+
+    // 2. Quiet hours: cancel and clear when off or outside quiet window, or
+    //    move queued quiet alerts to the updated quietEnd.
+    if (!config.quiet || config.digest) {
+      if (deferred != null) {
+        for (final category in SchoolNotificationCategory.values) {
+          await deferred.cancelDeferred(_quietId(profile.slot, category));
+        }
+      }
+      await _clearParentStorage(prefs, profile.id, digest: false, quiet: true);
+    } else if (config.isQuiet(now) && deferred != null) {
+      final release = config.nextAllowed(now);
+      final releaseKey = _releaseKeyOf(release);
+      for (final category in SchoolNotificationCategory.values) {
+        final pendingKey = _quietKey(profile.id, category);
+        final total = prefs.getInt(pendingKey) ?? 0;
+        if (total <= 0) continue;
+        final title = translations.text('notification_${category.name}');
+        final notificationTitle = '${profile.notificationName} · $title';
+        final savedBody = prefs.getString('${pendingKey}_body');
+        final body = total == 1 && savedBody != null && savedBody.isNotEmpty
+            ? savedBody
+            : translations.plural(total, 'newEntries');
+        await prefs.setString('${pendingKey}_release', releaseKey);
+        await deferred.defer(
+          id: _quietId(profile.slot, category),
+          title: notificationTitle,
+          body: body,
+          at: release,
+          target: NotificationTarget(category, profileId: profile.id),
+          channelName: title,
+        );
+      }
+    }
+  }
+
+  static String _dayOf(DateTime value) =>
+      '${value.year}-${value.month}-${value.day}';
+
+  static String _releaseKeyOf(DateTime release) =>
+      '${release.year}-${release.month}-${release.day}-'
+      '${release.hour}:${release.minute}';
+
+  (String, Map<String, int>)? _readDigestCache(
+    SharedPreferences prefs,
+    String profileId,
+  ) {
+    try {
+      final saved = jsonDecode(
+        prefs.getString(_digestKey(profileId)) ?? '{}',
+      ) as Map<String, dynamic>;
+      final day = saved['day'];
+      final rawCounts = saved['counts'];
+      if (day is! String || rawCounts is! Map) return null;
+      final counts = <String, int>{};
+      for (final entry in rawCounts.entries) {
+        if (entry.key is String && entry.value is int && entry.value > 0) {
+          counts[entry.key as String] = entry.value as int;
+        }
+      }
+      return (day, counts);
+    } on Object {
+      return null;
     }
   }
 
@@ -650,18 +965,17 @@ class SchoolNotificationService {
     Map<SchoolNotificationCategory, int> changes,
     AppLocalizations translations,
     bool enabled,
+    SharedPreferences prefs,
   ) async {
     if (profile.role != ProfileRole.parent ||
         !profile.parentPreferences.digest ||
         !enabled) {
       return;
     }
-    final prefs = await _preferences;
     final now = _clock();
     final config = profile.parentPreferences;
-    String dayOf(DateTime value) => '${value.year}-${value.month}-${value.day}';
-    final key = 'parent_digest_v1_${profile.id}';
-    final sentKey = '${key}_scheduled';
+    final key = _digestKey(profile.id);
+    final sentKey = _digestScheduledKey(profile.id);
     // The summary replaces the notifications, so what comes in after today's
     // went out waits for tomorrow's instead of getting lost.
     var due = DateTime(
@@ -671,31 +985,52 @@ class SchoolNotificationService {
       config.digestAt ~/ 60,
       config.digestAt % 60,
     );
-    if (!now.isBefore(due) && prefs.getString(sentKey) == dayOf(due)) {
+    if (!now.isBefore(due) && prefs.getString(sentKey) == _dayOf(due)) {
       due = DateTime(due.year, due.month, due.day + 1, due.hour, due.minute);
     }
-    final day = dayOf(due);
-    Map<String, dynamic> saved = {};
-    try {
-      saved = jsonDecode(prefs.getString(key) ?? '{}') as Map<String, dynamic>;
-    } on Object {
-      /* Ignore a corrupt optional digest cache. */
-    }
-    final counts = <String, int>{};
-    if (saved['day'] == day && saved['counts'] is Map) {
-      for (final entry in (saved['counts'] as Map).entries) {
-        if (entry.key is String && entry.value is int) {
-          counts[entry.key as String] = entry.value as int;
-        }
-      }
-    }
+    final day = _dayOf(due);
+    final saved = _readDigestCache(prefs, profile.id);
+    final counts = <String, int>{
+      if (saved != null && saved.$1 == day) ...saved.$2,
+    };
     for (final entry in changes.entries) {
       counts[entry.key.name] = (counts[entry.key.name] ?? 0) + entry.value;
     }
     await prefs.setString(key, jsonEncode({'day': day, 'counts': counts}));
     if (counts.isEmpty) return;
+    await _scheduleDigestCounts(
+      profile: profile,
+      counts: counts,
+      translations: translations,
+      prefs: prefs,
+      now: now,
+      due: due,
+    );
+  }
+
+  Future<void> _scheduleDigestCounts({
+    required SchoolProfile profile,
+    required Map<String, int> counts,
+    required AppLocalizations translations,
+    required SharedPreferences prefs,
+    required DateTime now,
+    DateTime? due,
+  }) async {
+    final config = profile.parentPreferences;
+    final targetDue =
+        due ??
+        DateTime(
+          now.year,
+          now.month,
+          now.day,
+          config.digestAt ~/ 60,
+          config.digestAt % 60,
+        );
+    final day = _dayOf(targetDue);
     // Late for its time, it comes now, or when the quiet hours end.
-    final delivery = config.nextAllowed(now.isBefore(due) ? due : now);
+    final delivery = config.nextAllowed(
+      now.isBefore(targetDue) ? targetDue : now,
+    );
     final body = counts.entries
         .where((entry) => entry.value > 0)
         .map(
@@ -703,33 +1038,41 @@ class SchoolNotificationService {
               '${translations.text('notification_${entry.key}')}: ${entry.value}',
         )
         .join(' · ');
-    final title =
-        '${profile.notificationName} · ${translations.text('parentDigest')}';
+    final digestLabel = translations.text('parentDigest');
+    final title = '${profile.notificationName} · $digestLabel';
     final target = NotificationTarget(
       SchoolNotificationCategory.grades,
       profileId: profile.id,
     );
-    final presenter = _presenter;
     if (now.isBefore(delivery)) {
-      if (presenter is! DeferredSchoolNotificationPresenter) return;
-      await (presenter as DeferredSchoolNotificationPresenter).defer(
-        id: 5000 + profile.slot,
-        title: title,
-        body: body,
-        at: delivery,
-        target: target,
-        channelName: translations.text('parentDigest'),
-      );
+      if (_presenter case final DeferredSchoolNotificationPresenter deferred) {
+        await deferred.defer(
+          id: _digestId(profile.slot),
+          title: title,
+          body: body,
+          at: delivery,
+          target: target,
+          channelName: digestLabel,
+        );
+      } else {
+        return;
+      }
     } else {
       await _presenter.show(
         category: SchoolNotificationCategory.grades,
-        id: 5000 + profile.slot,
+        id: _digestId(profile.slot),
         title: title,
         body: body,
         target: target,
+        channelId: _parentChannelId,
+        channelName: digestLabel,
       );
     }
-    await prefs.setString(sentKey, day);
+    await prefs.setString(
+      _digestKey(profile.id),
+      jsonEncode({'day': day, 'counts': counts}),
+    );
+    await prefs.setString(_digestScheduledKey(profile.id), day);
   }
 
   /// The saved choice, or all of [values] when nothing was saved yet.
@@ -803,11 +1146,12 @@ class SchoolNotificationService {
     List<ReminderSource> sources,
     DateTime? now,
   ) async {
-    final translations = await _translations();
     final preferences = await _preferences;
+    final translations = _translationsFrom(preferences);
     final reminders = <TestReminder>[];
+    final effectiveNow = now ?? _clock();
     for (final source in sources) {
-      final settings = await settingsForProfile(source.profile);
+      final settings = _settingsForProfileFrom(preferences, source.profile);
       final snapshot = source.snapshot;
       final signedIn =
           snapshot.profile.connected &&
@@ -830,7 +1174,7 @@ class SchoolNotificationService {
               event.kind != EventKind.homework || !done.containsKey(event.id),
         ),
         settings.reminders,
-        now ?? DateTime.now(),
+        effectiveNow,
         translations,
       )) {
         reminders.add(
@@ -854,8 +1198,10 @@ class SchoolNotificationService {
     }
   }
 
-  Future<AppLocalizations> _translations() async {
-    final preferences = await _preferences;
+  Future<AppLocalizations> _translations() async =>
+      _translationsFrom(await _preferences);
+
+  AppLocalizations _translationsFrom(SharedPreferences preferences) {
     final language =
         preferences.getString('app_locale_v1') ??
         PlatformDispatcher.instance.locale.languageCode;
@@ -874,7 +1220,6 @@ class SchoolNotificationService {
     SchoolProfile? profile,
     String? name,
     bool quiet = false,
-    DateTime? now,
   }) async {
     if (!snapshot.profile.connected ||
         snapshot.lastSync.millisecondsSinceEpoch == 0) {
@@ -882,12 +1227,12 @@ class SchoolNotificationService {
     }
     final preferences = await _preferences;
     await preferences.reload();
-    final settings = await settingsForProfile(profile);
+    final settings = _settingsForProfileFrom(preferences, profile);
     // Before profiles, what was seen was kept by the student's id; it moves
     // to the profile's own key.
     final studentKey = '$_seenPrefix${snapshot.profile.id}';
     final seenKey = profile == null ? studentKey : '$_seenPrefix${profile.id}';
-    final translations = await _translations();
+    final translations = _translationsFrom(preferences);
     final current = _candidates(snapshot, translations);
     final previous = _readSeen(
       preferences.getString(seenKey) ?? preferences.getString(studentKey),
@@ -895,6 +1240,7 @@ class SchoolNotificationService {
     final firstSnapshot = previous == null;
     final updated = <String, List<String>>{};
     final newItems = <SchoolNotificationCategory, List<_Candidate>>{};
+    var seenChanged = firstSnapshot;
 
     for (final category in SchoolNotificationCategory.values) {
       final existing = previous?[category.name] ?? const <String>[];
@@ -903,22 +1249,32 @@ class SchoolNotificationService {
       newItems[category] = firstSnapshot
           ? const <_Candidate>[]
           : items.where((item) => !oldKeys.contains(item.key)).toList();
-      updated[category.name] = {
+      final merged = {
         ...items.map((item) => item.key),
         ...existing,
       }.take(1000).toList();
+      updated[category.name] = merged;
+      if (!seenChanged && !listEquals(merged, existing)) {
+        seenChanged = true;
+      }
     }
 
     // Muted items are still marked as seen, so enabling a category, or a
-    // kind inside it, never replays its entire history.
-    await preferences.setString(seenKey, jsonEncode(updated));
-    if (seenKey != studentKey) await preferences.remove(studentKey);
+    // kind inside it, never replays its entire history. Skip disk writes when
+    // nothing changed and no legacy key needs migration.
+    final migrateLegacy =
+        seenKey != studentKey && preferences.containsKey(studentKey);
+    if (seenChanged || migrateLegacy || !preferences.containsKey(seenKey)) {
+      await preferences.setString(seenKey, jsonEncode(updated));
+    }
+    if (migrateLegacy) await preferences.remove(studentKey);
     if (quiet || !settings.enabled) {
-      await cancelParentSchedules(profile);
+      await cancelParentSchedules(profile, clearState: true);
       return false;
     }
     final dailyChanges = <SchoolNotificationCategory, int>{};
     var found = false;
+    final now = _clock();
     for (final category in SchoolNotificationCategory.values) {
       final items = [
         for (final item in newItems[category]!)
@@ -944,13 +1300,12 @@ class SchoolNotificationService {
             ? title
             : '$ownerName · $title';
         if (profile?.role == ProfileRole.parent &&
-            profile!.parentPreferences.isQuiet(_clock())) {
-          final presenter = _presenter;
-          if (presenter is DeferredSchoolNotificationPresenter) {
-            final release = profile.parentPreferences.nextAllowed(_clock());
-            final pendingKey = 'parent_quiet_v1_${profile.id}_${category.name}';
-            final releaseKey =
-                '${release.year}-${release.month}-${release.day}';
+            profile!.parentPreferences.isQuiet(now)) {
+          if (_presenter
+              case final DeferredSchoolNotificationPresenter deferred) {
+            final release = profile.parentPreferences.nextAllowed(now);
+            final pendingKey = _quietKey(profile.id, category);
+            final releaseKey = _releaseKeyOf(release);
             final previousRelease = preferences.getString(
               '${pendingKey}_release',
             );
@@ -961,8 +1316,13 @@ class SchoolNotificationService {
                 items.length;
             await preferences.setInt(pendingKey, total);
             await preferences.setString('${pendingKey}_release', releaseKey);
-            await (presenter as DeferredSchoolNotificationPresenter).defer(
-              id: 3000 + profile.slot * 10 + category.index,
+            if (total == 1) {
+              await preferences.setString('${pendingKey}_body', body);
+            } else {
+              await preferences.remove('${pendingKey}_body');
+            }
+            await deferred.defer(
+              id: _quietId(profile.slot, category),
               title: notificationTitle,
               body: total == 1
                   ? body
@@ -993,6 +1353,7 @@ class SchoolNotificationService {
           dailyChanges,
           translations,
           settings.enabled,
+          preferences,
         );
       } on Object {
         /* Scheduling does not fail a successful sync. */

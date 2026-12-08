@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:syberia/src/background_notifications.dart';
@@ -7,6 +8,7 @@ import 'package:syberia/src/data/app_repository.dart';
 import 'package:syberia/src/data/librus/librus_client.dart';
 import 'package:syberia/src/data/snapshot_cache.dart';
 import 'package:syberia/src/domain/models.dart';
+import 'package:syberia/src/home_widget.dart';
 import 'package:syberia/src/school_notifications.dart';
 
 const _profile = StudentProfile(
@@ -148,4 +150,158 @@ void main() {
       isEmpty,
     );
   });
+
+  test('configureBackgroundNotifications schedules and cancels on Android and '
+      'iOS, and skips web and desktop', () async {
+    final scheduler = _FakeScheduler();
+
+    await initializeBackgroundNotifications(
+      scheduler: scheduler,
+      platform: TargetPlatform.iOS,
+      isWeb: false,
+    );
+    await configureBackgroundNotifications(
+      true,
+      scheduler: scheduler,
+      platform: TargetPlatform.iOS,
+      isWeb: false,
+    );
+    await configureBackgroundNotifications(
+      false,
+      scheduler: scheduler,
+      platform: TargetPlatform.iOS,
+      isWeb: false,
+    );
+    await configureBackgroundNotifications(
+      true,
+      scheduler: scheduler,
+      platform: TargetPlatform.android,
+      isWeb: false,
+    );
+    await configureBackgroundNotifications(
+      false,
+      scheduler: scheduler,
+      platform: TargetPlatform.android,
+      isWeb: false,
+    );
+    await configureBackgroundNotifications(
+      true,
+      scheduler: scheduler,
+      platform: TargetPlatform.linux,
+      isWeb: false,
+    );
+    await configureBackgroundNotifications(
+      true,
+      scheduler: scheduler,
+      platform: TargetPlatform.iOS,
+      isWeb: true,
+    );
+
+    expect(scheduler.events, [
+      'init',
+      'registerIos',
+      'cancel:$iosBackgroundTaskId',
+      'registerAndroid',
+      'cancel:$androidBackgroundTaskId',
+    ]);
+    expect(isBackgroundSyncTask(androidBackgroundTaskId), isTrue);
+    expect(isBackgroundSyncTask(iosBackgroundTaskId), isTrue);
+    expect(isBackgroundSyncTask('unrelated'), isFalse);
+  });
+
+  test('BackgroundCheckRecord persists and reloads cleanly', () async {
+    SharedPreferences.setMockInitialValues({});
+    expect(await BackgroundCheckRecord.load(), isNull);
+    final at = DateTime(2026, 12, 8, 12, 30);
+    await BackgroundCheckRecord.save(
+      BackgroundCheckRecord(at: at, checked: 2, notified: 1, source: 'ios'),
+    );
+    final loaded = await BackgroundCheckRecord.load();
+    expect(loaded, isNotNull);
+    expect(loaded!.at, at);
+    expect(loaded.checked, 2);
+    expect(loaded.notified, 1);
+    expect(loaded.source, 'ios');
+    expect(loaded.error, isNull);
+  });
+
+  test(
+    'fetchBackgroundSnapshots respects time budget and per-profile parts',
+    () async {
+      seed(_snapshot('old', DateTime.now().subtract(const Duration(hours: 1))));
+      final slowClient = _SlowClient(_snapshot('new', DateTime.now()));
+      final repository = AppRepository(librusClient: slowClient);
+      final timedOut = await repository.fetchBackgroundSnapshots(
+        partsFor: (_) => {LibrusPart.grades},
+        timeout: const Duration(milliseconds: 20),
+      );
+      expect(timedOut, isEmpty);
+
+      // Empty per-profile parts skips the network fetch altogether.
+      final fastClient = _Client(_snapshot('new', DateTime.now()));
+      final repo2 = AppRepository(librusClient: fastClient);
+      final skipped = await repo2.fetchBackgroundSnapshots(
+        partsFor: (_) => const {},
+      );
+      expect(skipped, isEmpty);
+      expect(fastClient.calls, isEmpty);
+    },
+  );
+
+  test('refreshHomeWidgetsInBackground updates the widget bridge with '
+      'refreshed lessons', () async {
+    seed(_snapshot('old', DateTime.now().subtract(const Duration(hours: 1))));
+    final repository = AppRepository();
+    await repository.load();
+    final bridge = _RecordingWidgetBridge();
+    final refreshed = _snapshot('fresh', DateTime.now());
+    await refreshHomeWidgetsInBackground(
+      repository,
+      bridge,
+      checked: {repository.activeProfile!.id: refreshed},
+    );
+    expect(bridge.payloads, hasLength(1));
+    expect(bridge.payloads.single, contains('"locale"'));
+  });
+}
+
+class _FakeScheduler implements BackgroundTaskScheduler {
+  final events = <String>[];
+
+  @override
+  Future<void> initialize() async => events.add('init');
+
+  @override
+  Future<void> registerAndroid() async => events.add('registerAndroid');
+
+  @override
+  Future<void> registerIos() async => events.add('registerIos');
+
+  @override
+  Future<void> cancel(String uniqueName) async =>
+      events.add('cancel:$uniqueName');
+}
+
+class _SlowClient extends LibrusClient {
+  _SlowClient(this.response);
+  final AppSnapshot response;
+
+  @override
+  Future<AppSnapshot?> restoreAndFetch({Set<LibrusPart>? parts}) async {
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    return response;
+  }
+}
+
+class _RecordingWidgetBridge extends HomeWidgetBridge {
+  final payloads = <String>[];
+
+  @override
+  Future<bool> tryUpdate(
+    String payload, {
+    Map<String, String> profiles = const {},
+  }) async {
+    payloads.add(payload);
+    return true;
+  }
 }

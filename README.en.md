@@ -131,7 +131,6 @@ The application will be in `build/linux/x64/release/bundle`.
 
 ## TODO
 
-- Background synchronization on iOS (the periodic task currently registers on Android only)
 - Expand unit and on-device integration tests
 - Further accessibility improvements
 - Split `lib/src/ui/app_shell.dart` into separate screen files

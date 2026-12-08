@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -9,6 +10,7 @@ import 'package:syberia/src/app_build_info.dart';
 import 'package:syberia/src/app_update.dart';
 import 'package:syberia/src/data/app_repository.dart';
 import 'package:syberia/src/domain/models.dart';
+import 'package:syberia/src/domain/profiles.dart';
 import 'package:syberia/src/school_notifications.dart';
 import 'package:syberia/src/state/app_controller.dart';
 import 'package:syberia/src/test_reminders.dart';
@@ -369,6 +371,71 @@ void main() {
     expect(find.text('Settings were reset'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets('revoked OS notification permission is shown immediately when '
+      'opening notification settings', (tester) async {
+    await _pump(
+      tester,
+      notifications: SchoolNotificationService(_RevokedPresenter()),
+    );
+    await tester.tap(find.byKey(const ValueKey('settings-notifications')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('notification-permission-denied')),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('notifications description stays neutral for one diary and names '
+      'each diary when multiple are connected', (tester) async {
+    // Single diary (default demo / Librus): neutral wording.
+    await _pump(tester);
+    await tester.tap(find.byKey(const ValueKey('settings-notifications')));
+    await tester.pumpAndSettle();
+    expect(find.text('New diary updates'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+
+    // Two different diaries connected: names both.
+    SharedPreferences.setMockInitialValues({
+      'auto_sync_on_open_v1': false,
+      'app_design_v1': 'classic',
+      'app_locale_v1': 'en',
+      'onboarding_done_v1': true,
+      'profiles_v1': jsonEncode([
+        const SchoolProfile(
+          id: 'p1',
+          account: 'a1',
+          synergiaLogin: 'u1',
+          name: 'Student A',
+          providerId: 'librus',
+        ).toJson(),
+        const SchoolProfile(
+          id: 'p2',
+          account: 'a2',
+          synergiaLogin: 'u2',
+          name: 'Student B',
+          slot: 1,
+          providerId: 'vulcan',
+          providerName: 'Vulcan',
+        ).toJson(),
+      ]),
+      'active_profile_id_v1': 'p1',
+    });
+    final controller = AppController(
+      AppRepository(),
+      updatesEnabled: false,
+      notifications: SchoolNotificationService(_DenyingPresenter()),
+    );
+    await controller.bootstrap();
+    controller.selectTab(9);
+    await tester.pumpWidget(SyberiaApp(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-notifications')));
+    await tester.pumpAndSettle();
+    expect(find.text('New updates: Librus, Vulcan'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }
 
 class _Repository extends AppRepository {
@@ -417,8 +484,8 @@ class _DenyingPresenter implements SchoolNotificationPresenter {
     required String body,
     int? id,
     NotificationTarget? target,
+    String? channelId,
     String? channelName,
-    bool silent = false,
   }) async {}
 
   @override
@@ -432,4 +499,10 @@ class _DenyingPresenter implements SchoolNotificationPresenter {
     List<TestReminder> reminders, {
     required String channelName,
   }) async {}
+}
+
+class _RevokedPresenter extends _DenyingPresenter
+    implements NotificationPermissionInspector {
+  @override
+  Future<bool?> areNotificationsAllowed() async => false;
 }

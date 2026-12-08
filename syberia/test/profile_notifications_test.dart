@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:syberia/src/app.dart';
 import 'package:syberia/src/background_notifications.dart';
 import 'package:syberia/src/data/app_repository.dart';
+import 'package:syberia/src/data/snapshot_cache.dart';
 import 'package:syberia/src/domain/models.dart';
 import 'package:syberia/src/domain/profiles.dart';
 import 'package:syberia/src/homework_done.dart';
@@ -42,8 +43,8 @@ class _Presenter implements SchoolNotificationPresenter {
     required String body,
     int? id,
     NotificationTarget? target,
+    String? channelId,
     String? channelName,
-    bool silent = false,
   }) async => shown.add(_Shown(category, title, id, target, channelName));
 
   @override
@@ -437,6 +438,80 @@ void main() {
         findsOneWidget,
       );
       await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    test('refreshProfiles picks up a fresher snapshot written by background '
+        'sync', () async {
+      final (controller, repository, world, presenter) = await twoProfiles(
+        syncedAt: () => DateTime.now().subtract(const Duration(hours: 1)),
+        autoSync: true,
+      );
+      final beforeSync = controller.snapshot.lastSync;
+      world.syncedAt = DateTime.now;
+      final background = world.repository();
+      await checkProfilesInBackground(
+        background,
+        SchoolNotificationService(presenter),
+        null,
+      );
+      await controller.refreshProfiles();
+      expect(controller.snapshot.lastSync.isAfter(beforeSync), isTrue);
+    });
+
+    test('setLocale and renameProfile reschedule test reminders with the '
+        'updated language and name', () async {
+      final (controller, repository, _, presenter) = await twoProfiles();
+      final regular = byLogin(controller, 'kid-regular');
+      final soon = DateTime.now().add(const Duration(days: 2));
+      final withTest = (await repository.loadProfileSnapshot(regular.id))
+          .copyWith(
+            lastSync: DateTime.now().add(const Duration(minutes: 1)),
+            events: [
+              SchoolEvent(
+                id: 'exam-1',
+                title: 'Chapter 1',
+                subject: 'Matematyka',
+                date: soon,
+                kind: EventKind.exam,
+                typeLabel: 'Sprawdzian',
+              ),
+            ],
+          );
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        'last_librus_snapshot_v1_${regular.id}',
+        SnapshotCache.encode(withTest),
+      );
+      await controller.refreshProfiles();
+
+      await controller.setLocale(const Locale('pl'));
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        presenter.scheduled.any((r) => r.title.contains('Jutro w szkole')),
+        isTrue,
+      );
+
+      await controller.renameProfile(regular.id, 'Liceum');
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        presenter.scheduled.any((r) => r.title.startsWith('Liceum · ')),
+        isTrue,
+      );
+    });
+
+    test('removeProfile cleans up persisted notification state', () async {
+      final (controller, _, _, _) = await twoProfiles();
+      final music = byLogin(controller, 'kid-music');
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('school_notifications_seen_v1_${music.id}', '{}');
+      await prefs.setString('parent_digest_v1_${music.id}', '{}');
+
+      await controller.removeProfile(music.id);
+      expect(
+        prefs.containsKey('school_notifications_seen_v1_${music.id}'),
+        isFalse,
+      );
+      expect(prefs.containsKey('parent_digest_v1_${music.id}'), isFalse);
     });
   });
 }

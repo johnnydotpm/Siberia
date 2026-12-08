@@ -1,35 +1,138 @@
+import 'dart:convert';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
 import 'data/app_repository.dart';
 import 'domain/diary_part.dart';
+import 'domain/models.dart';
 import 'domain/profiles.dart';
+import 'domain/together.dart';
+import 'home_widget.dart';
+import 'l10n/app_localizations.dart';
 import 'school_notifications.dart';
 
-const _taskId = 'siberiagb_librus_notification_check';
+/// Unique task name kept on Android so existing installations update in place.
+const androidBackgroundTaskId = 'siberiagb_librus_notification_check';
 
-Future<void> initializeBackgroundNotifications() async {
-  if (kIsWeb ||
-      (defaultTargetPlatform != TargetPlatform.android &&
-          defaultTargetPlatform != TargetPlatform.iOS)) {
-    return;
+/// Reverse-DNS BGAppRefreshTask identifier registered in Info.plist and
+/// AppDelegate.swift for iOS background sync.
+const iosBackgroundTaskId = 'app.siberiagb.client.background_sync';
+
+/// Target interval for periodic background checks on Android and iOS.
+const backgroundSyncInterval = Duration(minutes: 30);
+
+/// Conservative time budget for iOS BGAppRefreshTask (~30s OS hard limit) so
+/// fetched snapshots, notifications and widget updates finish cleanly.
+const iosBackgroundTimeBudget = Duration(seconds: 22);
+
+/// Time budget for Android WorkManager checks so stalled requests cannot hang.
+const androidBackgroundTimeBudget = Duration(seconds: 60);
+
+/// SharedPreferences key storing non-sensitive metadata of the latest
+/// background check for the debug menu and diagnostics report.
+const lastBackgroundCheckKey = 'last_background_check_v1';
+
+/// Non-sensitive summary of a background sync run.
+@immutable
+class BackgroundCheckRecord {
+  const BackgroundCheckRecord({
+    required this.at,
+    required this.checked,
+    required this.notified,
+    required this.source,
+    this.error,
+  });
+
+  final DateTime at;
+  final int checked;
+  final int notified;
+  final String source;
+  final String? error;
+
+  Map<String, Object?> toJson() => {
+    'at': at.toUtc().toIso8601String(),
+    'checked': checked,
+    'notified': notified,
+    'source': source,
+    'error': ?error,
+  };
+
+  static BackgroundCheckRecord? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final atRaw = raw['at'];
+    if (atRaw is! String) return null;
+    final at = DateTime.tryParse(atRaw)?.toLocal();
+    if (at == null) return null;
+    final checked = raw['checked'];
+    final notified = raw['notified'];
+    final source = raw['source'];
+    if (checked is! int || notified is! int || source is! String) return null;
+    return BackgroundCheckRecord(
+      at: at,
+      checked: checked,
+      notified: notified,
+      source: source,
+      error: raw['error'] is String ? raw['error'] as String : null,
+    );
   }
-  await Workmanager().initialize(schoolNotificationCallbackDispatcher);
+
+  static Future<BackgroundCheckRecord?> load({
+    Future<SharedPreferences>? preferences,
+    bool reload = true,
+  }) async {
+    try {
+      final prefs = await (preferences ?? SharedPreferences.getInstance());
+      if (reload) await prefs.reload();
+      final raw = prefs.getString(lastBackgroundCheckKey);
+      if (raw == null || raw.isEmpty) return null;
+      return fromJson(jsonDecode(raw));
+    } on Object {
+      return null;
+    }
+  }
+
+  static Future<void> save(
+    BackgroundCheckRecord record, {
+    Future<SharedPreferences>? preferences,
+  }) async {
+    try {
+      final prefs = await (preferences ?? SharedPreferences.getInstance());
+      await prefs.setString(
+        lastBackgroundCheckKey,
+        jsonEncode(record.toJson()),
+      );
+    } on Object {
+      // Telemetry must never break background execution.
+    }
+  }
 }
 
-Future<void> configureBackgroundNotifications(bool enabled) async {
-  if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
-  if (!enabled) {
-    await Workmanager().cancelByUniqueName(_taskId);
-    return;
-  }
-  await Workmanager().registerPeriodicTask(
-    _taskId,
-    _taskId,
-    frequency: const Duration(minutes: 30),
+/// Abstracts WorkManager registration so platform-specific scheduling logic
+/// can be verified in unit tests.
+@visibleForTesting
+abstract interface class BackgroundTaskScheduler {
+  Future<void> initialize();
+  Future<void> registerAndroid();
+  Future<void> registerIos();
+  Future<void> cancel(String uniqueName);
+}
+
+class _WorkmanagerScheduler implements BackgroundTaskScheduler {
+  const _WorkmanagerScheduler();
+
+  @override
+  Future<void> initialize() =>
+      Workmanager().initialize(schoolNotificationCallbackDispatcher);
+
+  @override
+  Future<void> registerAndroid() => Workmanager().registerPeriodicTask(
+    androidBackgroundTaskId,
+    androidBackgroundTaskId,
+    frequency: backgroundSyncInterval,
     // Updating the existing task also brings it the battery rule.
     existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
     constraints: Constraints(
@@ -37,64 +140,338 @@ Future<void> configureBackgroundNotifications(bool enabled) async {
       requiresBatteryNotLow: true,
     ),
   );
+
+  @override
+  Future<void> registerIos() => Workmanager().registerPeriodicTask(
+    iosBackgroundTaskId,
+    iosBackgroundTaskId,
+    frequency: backgroundSyncInterval,
+    // workmanager_apple maps initialDelay to BGAppRefreshTaskRequest's
+    // earliestBeginDate (ignoring frequency).
+    initialDelay: backgroundSyncInterval,
+    existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
+  );
+
+  @override
+  Future<void> cancel(String uniqueName) =>
+      Workmanager().cancelByUniqueName(uniqueName);
+}
+
+/// Whether [task] is one of SiberiaGB's registered background sync tasks.
+@visibleForTesting
+bool isBackgroundSyncTask(String task) =>
+    task == androidBackgroundTaskId ||
+    task == iosBackgroundTaskId ||
+    task == Workmanager.iOSBackgroundTask;
+
+Future<void> initializeBackgroundNotifications({
+  @visibleForTesting BackgroundTaskScheduler? scheduler,
+  @visibleForTesting TargetPlatform? platform,
+  @visibleForTesting bool? isWeb,
+}) async {
+  final web = isWeb ?? kIsWeb;
+  final target = platform ?? defaultTargetPlatform;
+  if (web ||
+      (target != TargetPlatform.android && target != TargetPlatform.iOS)) {
+    return;
+  }
+  await (scheduler ?? const _WorkmanagerScheduler()).initialize();
+}
+
+Future<void> configureBackgroundNotifications(
+  bool enabled, {
+  @visibleForTesting BackgroundTaskScheduler? scheduler,
+  @visibleForTesting TargetPlatform? platform,
+  @visibleForTesting bool? isWeb,
+}) async {
+  final web = isWeb ?? kIsWeb;
+  final target = platform ?? defaultTargetPlatform;
+  if (web ||
+      (target != TargetPlatform.android && target != TargetPlatform.iOS)) {
+    return;
+  }
+  final backend = scheduler ?? const _WorkmanagerScheduler();
+  final taskId = target == TargetPlatform.iOS
+      ? iosBackgroundTaskId
+      : androidBackgroundTaskId;
+  if (!enabled) {
+    await backend.cancel(taskId);
+    return;
+  }
+  if (target == TargetPlatform.iOS) {
+    await backend.registerIos();
+  } else {
+    await backend.registerAndroid();
+  }
 }
 
 @pragma('vm:entry-point')
 void schoolNotificationCallbackDispatcher() {
   Workmanager().executeTask((task, _) async {
-    if (task != _taskId && task != Workmanager.iOSBackgroundTask) return true;
+    if (!isBackgroundSyncTask(task)) return true;
+    final source = task == Workmanager.iOSBackgroundTask
+        ? 'ios_fetch'
+        : task == iosBackgroundTaskId
+        ? 'ios'
+        : 'android';
     try {
       WidgetsFlutterBinding.ensureInitialized();
       DartPluginRegistrant.ensureInitialized();
       final repository = AppRepository();
-      if (!await repository.loadAutoSyncOnOpen()) return true;
+      if (!await repository.reloadAutoSyncOnOpen()) return true;
       final notifications = SchoolNotificationService(
         FlutterSchoolNotificationPresenter(),
       );
-      final settings = await notifications.loadSettings();
-      if (!settings.needsBackgroundCheck) return true;
+      final profiles = await repository.loadProfiles(reload: true);
+      final needsCheck = await anyProfileNeedsBackgroundCheck(
+        profiles,
+        notifications,
+      );
+      if (!needsCheck) return true;
       await notifications.initialize();
-      await checkProfilesInBackground(repository, notifications, settings);
+      await checkProfilesInBackground(
+        repository,
+        notifications,
+        null,
+        homeWidget: const HomeWidgetBridge(),
+        timeBudget: defaultTargetPlatform == TargetPlatform.iOS
+            ? iosBackgroundTimeBudget
+            : androidBackgroundTimeBudget,
+        source: source,
+      );
       return true;
-    } on Object {
-      // Network and authentication failures must not generate false alerts.
+    } on Object catch (error) {
+      await BackgroundCheckRecord.save(
+        BackgroundCheckRecord(
+          at: DateTime.now(),
+          checked: 0,
+          notified: 0,
+          source: source,
+          error: error.runtimeType.toString(),
+        ),
+      );
+      // Network and authentication failures must not generate false alerts
+      // or cause iOS to penalize future BGAppRefreshTask scheduling.
       return true;
     }
   });
 }
 
+/// True when at least one profile with notifications enabled needs either
+/// live alerts or test reminders refreshed in the background.
+Future<bool> anyProfileNeedsBackgroundCheck(
+  List<SchoolProfile> profiles,
+  SchoolNotificationService notifications,
+) async {
+  final base = await notifications.loadSettings(reload: true);
+  if (!base.enabled) return false;
+  if (profiles.isEmpty) return base.needsBackgroundCheck;
+  for (final profile in profiles) {
+    if (!profile.notify) continue;
+    final profileSettings = await notifications.settingsForProfile(
+      profile,
+      reload: false,
+    );
+    if (profileSettings.needsBackgroundCheck) return true;
+  }
+  return false;
+}
+
 /// Fetches every profile with notifications on and notifies of what is new
 /// in each. News of a profile other than the open one puts a dot on it.
-/// The test reminders of all profiles are scheduled again after a fetch.
+/// Test reminders and home screen widgets are updated after a fetch.
 /// Gives how many profiles were fetched: none synced in the last
 /// [AppRepository.backgroundPause] is.
 Future<int> checkProfilesInBackground(
   AppRepository repository,
   SchoolNotificationService notifications,
-  SchoolNotificationSettings settings,
-) async {
+  SchoolNotificationSettings? settings, {
+  HomeWidgetBridge? homeWidget,
+  Duration? timeBudget,
+  String? source,
+}) async {
+  final profiles = await repository.loadProfiles(reload: true);
+  final partsByProfile = <String, Set<DiaryPart>>{};
+  if (settings != null) {
+    final shared = backgroundParts(settings);
+    for (final profile in profiles) {
+      if (profile.notify) partsByProfile[profile.id] = shared;
+    }
+  } else {
+    // Load preferences once, then resolve per-profile defaults without
+    // repeated IPC reloads.
+    await notifications.loadSettings(reload: true);
+    for (final profile in profiles) {
+      if (!profile.notify) continue;
+      final profileSettings = await notifications.settingsForProfile(
+        profile,
+        reload: false,
+      );
+      partsByProfile[profile.id] = backgroundParts(profileSettings);
+    }
+  }
+
   final checked = await repository.fetchBackgroundSnapshots(
-    parts: backgroundParts(settings),
+    partsFor: (profile) => partsByProfile[profile.id] ?? const {},
+    timeout: timeBudget,
   );
-  if (checked.isEmpty) return 0;
-  final profiles = await repository.loadProfiles();
+  if (checked.isEmpty) {
+    if (source != null) {
+      await BackgroundCheckRecord.save(
+        BackgroundCheckRecord(
+          at: DateTime.now(),
+          checked: 0,
+          notified: 0,
+          source: source,
+        ),
+      );
+    }
+    return 0;
+  }
+
+  final latestProfiles = await repository.loadProfiles();
   final open = repository.activeProfile;
-  String? name(SchoolProfile profile) => notificationName(profile, profiles);
+  String? name(SchoolProfile profile) =>
+      notificationName(profile, latestProfiles);
+  var notified = 0;
+  var timetableUpdated = false;
   for (final (profile, snapshot) in checked) {
     final news = await notifications.processSnapshot(
       snapshot,
       profile: profile,
       name: name(profile),
     );
-    if (news && profile.id != open?.id) {
-      await repository.setProfileNews(profile.id, true);
+    if (news) {
+      notified++;
+      if (profile.id != open?.id) {
+        await repository.setProfileNews(profile.id, true);
+      }
+    }
+    final requested = partsByProfile[profile.id];
+    if (requested == null || requested.contains(DiaryPart.timetable)) {
+      timetableUpdated = true;
     }
   }
+
   await notifications.updateAllReminders([
     for (final (profile, snapshot) in await repository.notifyingSnapshots())
       ReminderSource(snapshot, profile: profile, name: name(profile)),
   ]);
+
+  if (homeWidget != null && timetableUpdated) {
+    await refreshHomeWidgetsInBackground(
+      repository,
+      homeWidget,
+      checked: {
+        for (final (profile, snapshot) in checked) profile.id: snapshot,
+      },
+    );
+  }
+
+  if (source != null) {
+    await BackgroundCheckRecord.save(
+      BackgroundCheckRecord(
+        at: DateTime.now(),
+        checked: checked.length,
+        notified: notified,
+        source: source,
+      ),
+    );
+  }
   return checked.length;
+}
+
+/// Refreshes home screen widgets using the latest saved snapshots (preferring
+/// [checked] in memory to avoid re-reading disk). Falls back to writing
+/// [HomeWidgetBridge.backgroundPayloadKey] on Android when running inside a
+/// headless WorkManager engine without [MainActivity]'s MethodChannel.
+Future<void> refreshHomeWidgetsInBackground(
+  AppRepository repository,
+  HomeWidgetBridge widget, {
+  Map<String, AppSnapshot> checked = const {},
+}) async {
+  try {
+    final profiles = await repository.loadProfiles();
+    final open = repository.activeProfile;
+    if (profiles.isEmpty || open == null) return;
+    final languageCode = await repository.loadLocale();
+    final l10n = AppLocalizations(
+      languageCode == null
+          ? PlatformDispatcher.instance.locale
+          : Locale(languageCode),
+    );
+    final now = DateTime.now();
+
+    Future<AppSnapshot> snapshotOf(String profileId) async =>
+        checked[profileId] ?? await repository.loadProfileSnapshot(profileId);
+
+    Future<String> payloadOf(SchoolProfile profile) async {
+      final data = await snapshotOf(profile.id);
+      final shortNames = await repository.loadSubjectShortNamesOf(profile.id);
+      return buildHomeWidgetPayload(data, now, l10n, shortNames: shortNames);
+    }
+
+    String primaryPayload;
+    final perProfile = <String, String>{};
+    if (profiles.length < 2) {
+      primaryPayload = await payloadOf(open);
+    } else {
+      final widgetProfileId = await repository.loadWidgetProfile() ?? open.id;
+      final included = [
+        for (final profile in profiles)
+          if (profile.together) profile,
+      ];
+      final canBeTogether = included.length >= 2;
+      Future<String>? togetherCache;
+      Future<String> togetherPayload() => togetherCache ??= () async {
+        final merged = mergeSnapshots([
+          for (final profile in included)
+            (profile, await snapshotOf(profile.id)),
+        ]);
+        final shortNames = <String, String>{
+          for (final profile in included.reversed)
+            ...await repository.loadSubjectShortNamesOf(profile.id),
+        };
+        return buildHomeWidgetPayload(
+          merged,
+          now,
+          l10n,
+          shortNames: shortNames,
+        );
+      }();
+
+      final shown = profiles.firstWhere(
+        (profile) => profile.id == widgetProfileId,
+        orElse: () => open,
+      );
+      primaryPayload = widgetProfileId == togetherId && canBeTogether
+          ? await togetherPayload()
+          : await payloadOf(shown);
+      if (widget.configurableInApp) {
+        for (final profile in profiles) {
+          perProfile[profile.id] = await payloadOf(profile);
+        }
+        if (canBeTogether) {
+          perProfile[togetherId] = await togetherPayload();
+        }
+      }
+    }
+
+    final delivered = await widget.tryUpdate(
+      primaryPayload,
+      profiles: perProfile,
+    );
+    if (!delivered &&
+        !kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android) {
+      await repository.saveBackgroundWidgetPayload(
+        primaryPayload,
+        profiles: perProfile,
+      );
+    }
+  } on Object {
+    // Widget refresh is best effort and must not fail the background sync.
+  }
 }
 
 /// What the background check downloads: only what a notification or the

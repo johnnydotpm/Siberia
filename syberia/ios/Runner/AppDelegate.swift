@@ -10,8 +10,17 @@ import workmanager_apple
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    // With the UIScene lifecycle Flutter registers plugins after
+    // didFinishLaunching returns, so BGTaskScheduler launch handlers must be
+    // registered here before launch finishes.
+    WorkmanagerPlugin.registerLaunchHandlers()
+    WorkmanagerPlugin.registerPeriodicTask(
+      withIdentifier: "app.siberiagb.client.background_sync",
+      earliestBeginInSeconds: NSNumber(value: 30 * 60)
+    )
     WorkmanagerPlugin.setPluginRegistrantCallback { registry in
       GeneratedPluginRegistrant.register(with: registry)
+      HomeWidget.register(with: registry)
     }
     UNUserNotificationCenter.current().delegate = self as UNUserNotificationCenterDelegate
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)

@@ -32,6 +32,14 @@ Future<void> _showNotificationSettings(
     }
   }
 
+  if (controller.notificationSettings.needsBackgroundCheck) {
+    unawaited(
+      controller.checkNotificationPermission().then((allowed) {
+        if (open && allowed == false) permissionDenied.value = true;
+      }),
+    );
+  }
+
   return showAppSheet<void>(
     context: context,
     compact: true,
@@ -72,6 +80,24 @@ Future<void> _showNotificationSettings(
   });
 }
 
+String _notificationsDescription(
+  BuildContext context,
+  AppController controller,
+) {
+  final diaries = <String>[];
+  final seen = <String>{};
+  for (final profile in controller.profiles) {
+    final name = profile.diaryDisplayName;
+    if (seen.add(name)) diaries.add(name);
+  }
+  if (diaries.length > 1) {
+    return context.trArgs('notificationsDescriptionDiaries', {
+      'diaries': diaries.join(', '),
+    });
+  }
+  return context.tr('notificationsDescription');
+}
+
 /// What notifications come and when: the master switch, the profiles, the
 /// kinds of news and the test reminders. The settings sheet and the first
 /// setup show it alike. [onPermission] gets what the system answered when a
@@ -105,7 +131,7 @@ class _NotificationSettingsBody extends StatelessWidget {
               context.tr('notifications'),
               style: const TextStyle(fontWeight: FontWeight.w800),
             ),
-            subtitle: Text(context.tr('notificationsDescription')),
+            subtitle: Text(_notificationsDescription(context, controller)),
             value: settings.enabled,
             onChanged: (value) async =>
                 denied(await controller.setNotificationsEnabled(value)),

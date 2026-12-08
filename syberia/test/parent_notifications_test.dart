@@ -33,6 +33,7 @@ class _Presenter implements SchoolNotificationPresenter {
     required String body,
     int? id,
     NotificationTarget? target,
+    String? channelId,
     String? channelName,
   }) async => shown.add(_Shown(title, body, id));
 
@@ -175,5 +176,78 @@ void main() {
     expect((saved.quiet, saved.digest), (false, true));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  test('cold bootstrap loads parent notification defaults when active profile '
+      'is a parent', () async {
+    SharedPreferences.setMockInitialValues({
+      'auto_sync_on_open_v1': false,
+      'app_locale_v1': 'en',
+    });
+    final world = FakeLibrusWorld()..syncedAt = DateTime.now;
+    final setupRepo = world.repository();
+    final found = await setupRepo.signIn(username: parentEmail, password: 'x');
+    final added = await setupRepo.addProfiles(found.students);
+    final parent = added.firstWhere((profile) => profile.parent);
+    await setupRepo.switchProfile(parent.id);
+
+    // Cold launch: brand-new repository & controller instance.
+    final coldRepo = world.repository();
+    final controller = AppController(
+      coldRepo,
+      updatesEnabled: false,
+      notifications: SchoolNotificationService(_Presenter()),
+    );
+    await controller.bootstrap();
+    expect(controller.isParent, isTrue);
+    expect(controller.notificationSettings.isAllFor(parent: true), isTrue);
+    expect(controller.notificationSettings.reminders.any, isFalse);
+    expect(
+      controller.notificationSettings.allows(SchoolNotificationCategory.events),
+      isFalse,
+    );
+  });
+
+  test('configureBackground stays enabled when another profile still needs '
+      'background checks', () async {
+    SharedPreferences.setMockInitialValues({
+      'auto_sync_on_open_v1': true,
+      'app_locale_v1': 'en',
+    });
+    final world = FakeLibrusWorld()..syncedAt = DateTime.now;
+    final repository = world.repository();
+    final found = await repository.signIn(username: parentEmail, password: 'x');
+    final added = await repository.addProfiles(found.students);
+    final parent = added.firstWhere((profile) => profile.parent);
+    await repository.switchProfile(parent.id);
+
+    final scheduled = <bool>[];
+    final service = SchoolNotificationService(_Presenter());
+    // Disable every category a parent hears of, leaving student's events &
+    // evening reminder defaults untouched (not explicitly saved as false).
+    final prefs = await SharedPreferences.getInstance();
+    for (final cat in [
+      SchoolNotificationCategory.grades,
+      SchoolNotificationCategory.messages,
+      SchoolNotificationCategory.announcements,
+      SchoolNotificationCategory.notices,
+      SchoolNotificationCategory.attendance,
+      SchoolNotificationCategory.timetable,
+    ]) {
+      await prefs.setBool('school_notifications_v1_${cat.name}', false);
+    }
+
+    final controller = AppController(
+      repository,
+      updatesEnabled: false,
+      notifications: service,
+      backgroundScheduling: (enabled) async => scheduled.add(enabled),
+    );
+    await controller.bootstrap();
+    expect(controller.isParent, isTrue);
+    // Parent profile itself has nothing enabled, but the student profile does.
+    expect(controller.notificationSettings.needsBackgroundCheck, isFalse);
+    await controller.configureBackground();
+    expect(scheduled.last, isTrue);
   });
 }

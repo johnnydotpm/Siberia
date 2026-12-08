@@ -98,6 +98,13 @@ class SchoolProfile {
       ? '$name · $displayName'
       : displayName;
 
+  /// Human-readable name of the diary service this profile belongs to.
+  String get diaryDisplayName {
+    final own = providerName.trim();
+    if (own.isNotEmpty) return own;
+    return providerId == 'librus' ? 'Librus' : providerId;
+  }
+
   /// The id of the profile for [synergiaLogin] in [account]: the same student
   /// added again finds the same id.
   static String idFor(String account, String? synergiaLogin) =>
