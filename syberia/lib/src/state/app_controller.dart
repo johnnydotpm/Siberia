@@ -132,6 +132,12 @@ class AppController extends ChangeNotifier {
               (profile) => profile.role == ProfileRole.parent,
             )
       : activeProfile?.role == ProfileRole.parent;
+
+  /// Whether absences can be excused from here: some diaries' plugins do
+  /// not take excuses.
+  bool get canExcuseAbsences => together
+      ? togetherProfiles.any((profile) => profile.supportsAbsenceRequests)
+      : activeProfile?.supportsAbsenceRequests == true;
   bool canUseStudentToolsFor(String? source) {
     final profile = profileOf(source) ?? activeProfile;
     return profile?.role != ProfileRole.parent ||
@@ -210,7 +216,7 @@ class AppController extends ChangeNotifier {
   }) async {
     final profile = profileOf(profileId);
     if (profile == null ||
-        profile.role != ProfileRole.parent ||
+        !profile.supportsAbsenceRequests ||
         (recordIds.isEmpty && !planned) ||
         subject.trim().isEmpty ||
         body.trim().isEmpty) {

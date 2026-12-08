@@ -190,7 +190,7 @@ class _AbsenceSheetState extends State<_AbsenceSheet> {
   bool loading = true;
   String? error;
   List<SchoolProfile> get profiles => widget.controller.profiles
-      .where((profile) => profile.role == ProfileRole.parent)
+      .where((profile) => profile.supportsAbsenceRequests)
       .toList();
 
   @override

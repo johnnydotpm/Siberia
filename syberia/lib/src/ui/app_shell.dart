@@ -40,6 +40,7 @@ import '../app_build_info.dart';
 import '../app_update.dart' show UpdateStage;
 import '../data/app_repository.dart';
 import '../data/diary_plugin.dart';
+import '../data/plugin_text.dart';
 import '../debug/diagnostics.dart';
 import '../domain/calendar_days.dart';
 import '../domain/excuse.dart';

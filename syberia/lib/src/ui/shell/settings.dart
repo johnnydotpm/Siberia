@@ -50,12 +50,13 @@ class _Settings extends StatelessWidget {
           _SettingsSection(
             title: context.tr('excuseSettings'),
             children: [
-              ListTile(
-                key: const ValueKey('settings-absence-requests'),
-                title: Text(context.tr('absenceRequests')),
-                leading: const _SettingsIcon(Icons.fact_check_outlined),
-                onTap: () => _showAbsenceRequests(context, controller),
-              ),
+              if (controller.activeProfile?.supportsAbsenceRequests == true)
+                ListTile(
+                  key: const ValueKey('settings-absence-requests'),
+                  title: Text(context.tr('absenceRequests')),
+                  leading: const _SettingsIcon(Icons.fact_check_outlined),
+                  onTap: () => _showAbsenceRequests(context, controller),
+                ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                 child: TextFormField(

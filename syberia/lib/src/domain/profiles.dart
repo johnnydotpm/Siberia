@@ -37,6 +37,11 @@ class SchoolProfile {
   final String? pluginStudent;
   bool get usesDownloadedPlugin => providerId != 'librus';
 
+  bool get supportsAbsenceRequests =>
+      role == ProfileRole.parent &&
+      providerId != 'prymus' &&
+      providerId != 'mobidziennik';
+
   /// The Librus login the profile comes from, as `LibrusLogin.keyOf` names
   /// it; empty when the phone has no login for it.
   final String account;

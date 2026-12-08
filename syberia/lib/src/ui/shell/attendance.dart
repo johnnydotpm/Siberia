@@ -17,9 +17,18 @@ class _AttendanceState extends State<_Attendance>
 
   @override
   Widget build(BuildContext context) {
+    final controller = widget.controller;
+    final official =
+        controller.together || controller.activeProfile?.providerId != 'prymus'
+        ? const <(String, double)>[]
+        : _prymusAttendance(controller.snapshot);
+    final officialFormat = NumberFormat(
+      '0.0',
+      Localizations.localeOf(context).toLanguageTag(),
+    );
     // Nothing yet, as at the start of the year: said as on the other pages,
     // not drawn as 0 %.
-    if (widget.controller.snapshot.attendance.isEmpty) {
+    if (controller.snapshot.attendance.isEmpty && official.isEmpty) {
       return _PageEmpty(
         context.tr(
           widget.controller.snapshot.attendanceComplete
@@ -54,7 +63,7 @@ class _AttendanceState extends State<_Attendance>
         padding: const EdgeInsets.all(_Space.page),
         children: [
           // A parent excuses the absences from here too.
-          if (widget.controller.isParent &&
+          if (controller.canExcuseAbsences &&
               _absencesToExcuse(
                 widget.controller.snapshot,
                 DateTime.now(),
@@ -97,7 +106,25 @@ class _AttendanceState extends State<_Attendance>
           ),
           const SizedBox(height: _Space.card),
           // Another period fades in, item by item on one animation.
-          if (!widget.controller.snapshot.attendanceComplete)
+          if (official.isNotEmpty)
+            Card(
+              key: const ValueKey('prymus-attendance-percentages'),
+              child: Column(
+                children: [
+                  ListTile(title: Text(context.tr('schoolAttendanceStats'))),
+                  for (final (label, percentage) in official)
+                    ListTile(
+                      dense: true,
+                      title: Text(context.tr(label)),
+                      trailing: Text(
+                        '${officialFormat.format(percentage)}%',
+                        style: _rowTitleStyle(context),
+                      ),
+                    ),
+                ],
+              ),
+            )
+          else if (!widget.controller.snapshot.attendanceComplete)
             Text(context.tr('attendanceIncomplete'))
           else
             fading(
@@ -156,6 +183,42 @@ class _AttendanceState extends State<_Attendance>
       ),
     );
   }
+}
+
+List<(String, double)> _prymusAttendance(AppSnapshot snapshot) {
+  final module = snapshot.providerData['attendance'];
+  final metadata = module is Map ? module['metadata'] : null;
+  final rows = metadata is Map ? metadata['percentages'] : null;
+  if (rows is! List || metadata is! Map) return const [];
+  final current = rows.whereType<Map>().where(
+    (row) =>
+        row['term'] == metadata['term'] &&
+        row['schoolYear'] == metadata['schoolYear'],
+  );
+  if (current.length != 1) return const [];
+
+  double? percentage(String field) {
+    final value = current.single[field];
+    if (value is! String || !RegExp(r'^\d+(?:\.\d+)?$').hasMatch(value)) {
+      return null;
+    }
+    final number = double.tryParse(value);
+    if (number == null || number > 100) return null;
+    // Round one decimal half up using the decimal digits received.
+    final parts = value.split('.');
+    final fraction = parts.length == 1 ? '00' : parts[1].padRight(2, '0');
+    final tenths = int.parse(parts[0]) * 10 + int.parse(fraction[0]);
+    return (tenths + (int.parse(fraction[1]) >= 5 ? 1 : 0)) / 10;
+  }
+
+  return [
+    for (final (field, label) in const [
+      ('month', 'attendanceStatMonth'),
+      ('termPresence', 'attendanceStatTerm'),
+      ('schoolYearPresence', 'schoolYear'),
+    ])
+      if (percentage(field) case final value?) (label, value),
+  ];
 }
 
 class _AttendanceChart extends StatelessWidget {

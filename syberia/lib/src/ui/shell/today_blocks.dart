@@ -594,7 +594,7 @@ class _TodayBlocks {
   }
 
   Widget? toExcuse() {
-    if (!controller.isParent) return null;
+    if (!controller.isParent || !controller.canExcuseAbsences) return null;
     final overview = excuseOverview();
     if (overview == null) return null;
     final (:waiting, :statuses, :byDay, :days) = overview;
