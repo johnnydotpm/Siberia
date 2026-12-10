@@ -41,7 +41,7 @@ Librus jest wbudowanym pluginem i korzysta z tego samego interfejsu co pozostał
 - Uwagi
 - Powiadomienia o nowościach w ośmiu kategoriach: oceny, wiadomości, ogłoszenia, uwagi, frekwencja, wydarzenia, zadania domowe i plan lekcji; przy kilku profilach z imieniem profilu i osobnym włącznikiem dla każdego
 - Przypomnienia o sprawdzianach wieczorem dzień wcześniej lub rano tego dnia, o wybranej godzinie (Android i iOS)
-- Synchronizacja danych w tle (Android)
+- Synchronizacja danych w tle na Androidzie i iOS; na iOS moment uruchomienia wybiera system, zwykle nie częściej niż co 30 minut i tylko przy włączonym odświeżaniu w tle
 - Wsparcie dla pięciu języków: polskiego, angielskiego, rosyjskiego, niemieckiego i ukraińskiego
 - Działa na Androidzie, iOS, Windows i Linuksie
 - Wygląd Liquid Glass: na iOS 26 i nowszych rysowany prawdziwymi paskami systemowymi, na Androidzie 10 i nowszych odtworzony przez samą aplikację w tych samych wymiarach; klasyczny wygląd pozostaje dostępny w ustawieniach

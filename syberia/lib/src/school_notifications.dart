@@ -696,10 +696,7 @@ class SchoolNotificationService {
     }
     if (quiet) {
       for (final category in SchoolNotificationCategory.values) {
-        final key = _quietKey(profileId, category);
-        await prefs.remove(key);
-        await prefs.remove('${key}_release');
-        await prefs.remove('${key}_body');
+        await _clearQuietStorage(prefs, profileId, category);
       }
     }
   }
@@ -856,9 +853,11 @@ class SchoolNotificationService {
     }
   }
 
-  /// Re-applies [profile]'s updated parent quiet-hours and digest preferences
-  /// to any alerts already queued for today so time changes reschedule rather
-  /// than drop accumulated notifications.
+  /// Applies [profile]'s changed quiet hours and evening summary to what is
+  /// still waiting to go out: a queued summary or quiet-hours alert moves to
+  /// the new time, or comes now when nothing holds it back any more. What
+  /// already went out stays as it is: it is neither sent again nor taken off
+  /// the notification shade.
   Future<void> rescheduleParentSchedules(SchoolProfile? profile) async {
     if (profile == null) return;
     final prefs = await _preferences;
@@ -876,54 +875,80 @@ class SchoolNotificationService {
     final translations = _translationsFrom(prefs);
     final now = _clock();
 
-    // 1. Evening digest: cancel if turned off, or reschedule accumulated items.
+    // 1. The evening summary still waiting for its time.
+    final saved = _readDigestCache(prefs, profile.id);
+    final waitingAt = saved?.at;
+    final savedDay = saved == null ? null : _parseDay(saved.day);
+    if (saved != null &&
+        saved.counts.isNotEmpty &&
+        waitingAt != null &&
+        waitingAt.isAfter(now) &&
+        savedDay != null) {
+      await deferred?.cancelDeferred(_digestId(profile.slot));
+      await _scheduleDigestCounts(
+        profile: profile,
+        counts: saved.counts,
+        translations: translations,
+        prefs: prefs,
+        now: now,
+        // Turned off, it comes now, or when the quiet hours end; otherwise
+        // at the new time on the day it was meant for.
+        due: config.digest
+            ? DateTime(
+                savedDay.year,
+                savedDay.month,
+                savedDay.day,
+                config.digestAt ~/ 60,
+                config.digestAt % 60,
+              )
+            : now,
+      );
+    }
     if (!config.digest) {
-      await deferred?.cancelDeferred(_digestId(profile.slot));
       await _clearParentStorage(prefs, profile.id, digest: true, quiet: false);
-    } else {
-      await deferred?.cancelDeferred(_digestId(profile.slot));
-      final saved = _readDigestCache(prefs, profile.id);
-      if (saved != null && saved.$2.isNotEmpty) {
-        await prefs.remove(_digestScheduledKey(profile.id));
-        await _scheduleDigestCounts(
-          profile: profile,
-          counts: saved.$2,
-          translations: translations,
-          prefs: prefs,
-          now: now,
-        );
-      }
     }
 
-    // 2. Quiet hours: cancel and clear when off or outside quiet window, or
-    //    move queued quiet alerts to the updated quietEnd.
-    if (!config.quiet || config.digest) {
-      if (deferred != null) {
-        for (final category in SchoolNotificationCategory.values) {
-          await deferred.cancelDeferred(_quietId(profile.slot, category));
-        }
+    // 2. Alerts held back by the quiet hours that have not gone out yet.
+    for (final category in SchoolNotificationCategory.values) {
+      final pendingKey = _quietKey(profile.id, category);
+      final total = prefs.getInt(pendingKey) ?? 0;
+      if (total <= 0) continue;
+      final release = _parseReleaseKey(
+        prefs.getString('${pendingKey}_release'),
+      );
+      if (deferred == null || release == null || !release.isAfter(now)) {
+        // Already out, or never queued: only the counter is left.
+        await _clearQuietStorage(prefs, profile.id, category);
+        continue;
       }
-      await _clearParentStorage(prefs, profile.id, digest: false, quiet: true);
-    } else if (config.isQuiet(now) && deferred != null) {
-      final release = config.nextAllowed(now);
-      final releaseKey = _releaseKeyOf(release);
-      for (final category in SchoolNotificationCategory.values) {
-        final pendingKey = _quietKey(profile.id, category);
-        final total = prefs.getInt(pendingKey) ?? 0;
-        if (total <= 0) continue;
-        final title = translations.text('notification_${category.name}');
-        final notificationTitle = '${profile.notificationName} · $title';
-        final savedBody = prefs.getString('${pendingKey}_body');
-        final body = total == 1 && savedBody != null && savedBody.isNotEmpty
-            ? savedBody
-            : translations.plural(total, 'newEntries');
-        await prefs.setString('${pendingKey}_release', releaseKey);
+      final title = translations.text('notification_${category.name}');
+      final notificationTitle = '${profile.notificationName} · $title';
+      final savedBody = prefs.getString('${pendingKey}_body');
+      final body = total == 1 && savedBody != null && savedBody.isNotEmpty
+          ? savedBody
+          : translations.plural(total, 'newEntries');
+      final target = NotificationTarget(category, profileId: profile.id);
+      final next = config.nextAllowed(now);
+      if (next.isAfter(now)) {
+        await prefs.setString('${pendingKey}_release', _releaseKeyOf(next));
         await deferred.defer(
           id: _quietId(profile.slot, category),
           title: notificationTitle,
           body: body,
-          at: release,
-          target: NotificationTarget(category, profileId: profile.id),
+          at: next,
+          target: target,
+          channelName: title,
+        );
+      } else {
+        // The quiet hours are off or over now: what they held comes now.
+        await deferred.cancelDeferred(_quietId(profile.slot, category));
+        await _clearQuietStorage(prefs, profile.id, category);
+        await _presenter.show(
+          category: category,
+          title: notificationTitle,
+          body: body,
+          id: notificationId(category, slot: profile.slot),
+          target: target,
           channelName: title,
         );
       }
@@ -933,11 +958,46 @@ class SchoolNotificationService {
   static String _dayOf(DateTime value) =>
       '${value.year}-${value.month}-${value.day}';
 
+  /// The date of a [_dayOf] key.
+  static DateTime? _parseDay(String value) {
+    final parts = value.split('-');
+    if (parts.length != 3) return null;
+    final numbers = parts.map(int.tryParse).toList();
+    if (numbers.contains(null)) return null;
+    return DateTime(numbers[0]!, numbers[1]!, numbers[2]!);
+  }
+
   static String _releaseKeyOf(DateTime release) =>
       '${release.year}-${release.month}-${release.day}-'
       '${release.hour}:${release.minute}';
 
-  (String, Map<String, int>)? _readDigestCache(
+  /// The time of a [_releaseKeyOf] key; null for the date-only keys saved
+  /// before the release time was kept.
+  static DateTime? _parseReleaseKey(String? value) {
+    if (value == null) return null;
+    final match = RegExp(r'^(\d+)-(\d+)-(\d+)-(\d+):(\d+)$').firstMatch(value);
+    if (match == null) return null;
+    int part(int index) => int.parse(match.group(index)!);
+    return DateTime(part(1), part(2), part(3), part(4), part(5));
+  }
+
+  /// Whether [previous] names the same release as [release]: the same key, or
+  /// a date-only key of that day saved before the time was kept.
+  static bool _sameRelease(String? previous, DateTime release) =>
+      previous == _releaseKeyOf(release) || previous == _dayOf(release);
+
+  static Future<void> _clearQuietStorage(
+    SharedPreferences prefs,
+    String profileId,
+    SchoolNotificationCategory category,
+  ) async {
+    final key = _quietKey(profileId, category);
+    await prefs.remove(key);
+    await prefs.remove('${key}_release');
+    await prefs.remove('${key}_body');
+  }
+
+  ({String day, Map<String, int> counts, DateTime? at})? _readDigestCache(
     SharedPreferences prefs,
     String profileId,
   ) {
@@ -954,7 +1014,12 @@ class SchoolNotificationService {
           counts[entry.key as String] = entry.value as int;
         }
       }
-      return (day, counts);
+      final at = saved['at'];
+      return (
+        day: day,
+        counts: counts,
+        at: at is int ? DateTime.fromMillisecondsSinceEpoch(at) : null,
+      );
     } on Object {
       return null;
     }
@@ -990,8 +1055,12 @@ class SchoolNotificationService {
     }
     final day = _dayOf(due);
     final saved = _readDigestCache(prefs, profile.id);
+    // A summary that already went out, say before its time was moved later,
+    // is not counted again in the next one.
+    final savedAt = saved?.at;
+    final sent = savedAt != null && !savedAt.isAfter(now);
     final counts = <String, int>{
-      if (saved != null && saved.$1 == day) ...saved.$2,
+      if (saved != null && saved.day == day && !sent) ...saved.counts,
     };
     for (final entry in changes.entries) {
       counts[entry.key.name] = (counts[entry.key.name] ?? 0) + entry.value;
@@ -1068,9 +1137,14 @@ class SchoolNotificationService {
         channelName: digestLabel,
       );
     }
+    // When it goes out tells a waiting summary from one already delivered.
     await prefs.setString(
       _digestKey(profile.id),
-      jsonEncode({'day': day, 'counts': counts}),
+      jsonEncode({
+        'day': day,
+        'counts': counts,
+        'at': (now.isBefore(delivery) ? delivery : now).millisecondsSinceEpoch,
+      }),
     );
     await prefs.setString(_digestScheduledKey(profile.id), day);
   }
@@ -1310,7 +1384,7 @@ class SchoolNotificationService {
               '${pendingKey}_release',
             );
             final total =
-                (previousRelease == releaseKey
+                (_sameRelease(previousRelease, release)
                     ? preferences.getInt(pendingKey) ?? 0
                     : 0) +
                 items.length;

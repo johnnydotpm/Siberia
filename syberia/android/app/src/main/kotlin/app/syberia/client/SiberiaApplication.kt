@@ -1,8 +1,8 @@
 package app.syberia.client
 
+import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
-import io.flutter.app.FlutterApplication
 import org.json.JSONObject
 
 /**
@@ -12,8 +12,13 @@ import org.json.JSONObject
  * HomeWidgetChannel is not attached. The background task writes the refreshed
  * timetable payload to FlutterSharedPreferences, and this listener forwards it
  * to NextLessonWidgetProvider immediately.
+ *
+ * The key is written by Dart's legacy SharedPreferences API, which keeps its
+ * values in the FlutterSharedPreferences file with the "flutter." prefix.
+ * SharedPreferencesAsync stores elsewhere, so the Dart side must not move
+ * this key to it.
  */
-class SiberiaApplication : FlutterApplication() {
+class SiberiaApplication : Application() {
     private var flutterPreferences: SharedPreferences? = null
 
     private val widgetListener =

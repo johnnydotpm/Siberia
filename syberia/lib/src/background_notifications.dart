@@ -25,12 +25,25 @@ const iosBackgroundTaskId = 'app.siberiagb.client.background_sync';
 /// Target interval for periodic background checks on Android and iOS.
 const backgroundSyncInterval = Duration(minutes: 30);
 
-/// Conservative time budget for iOS BGAppRefreshTask (~30s OS hard limit) so
-/// fetched snapshots, notifications and widget updates finish cleanly.
+/// The whole background check on iOS, from the moment Dart runs to the
+/// last notification and widget update. BGAppRefreshTask gets about 30 s,
+/// and starting the Flutter engine takes some of them before Dart runs.
 const iosBackgroundTimeBudget = Duration(seconds: 22);
 
-/// Time budget for Android WorkManager checks so stalled requests cannot hang.
+/// The whole background check on Android, so stalled requests cannot hang.
 const androidBackgroundTimeBudget = Duration(seconds: 60);
+
+/// Kept out of the download time for what follows it: notifications, test
+/// reminders and the home screen widgets.
+const backgroundFinishReserve = Duration(seconds: 5);
+
+/// How long downloads may take when [elapsed] of the [total] budget is gone
+/// and [backgroundFinishReserve] stays for the work after them.
+@visibleForTesting
+Duration backgroundFetchBudget(Duration total, Duration elapsed) {
+  final left = total - backgroundFinishReserve - elapsed;
+  return left.isNegative ? Duration.zero : left;
+}
 
 /// SharedPreferences key storing non-sensitive metadata of the latest
 /// background check for the debug menu and diagnostics report.
@@ -119,6 +132,9 @@ abstract interface class BackgroundTaskScheduler {
   Future<void> registerAndroid();
   Future<void> registerIos();
   Future<void> cancel(String uniqueName);
+
+  /// Whether a request for [uniqueName] waits in the system's queue.
+  Future<bool> isScheduled(String uniqueName);
 }
 
 class _WorkmanagerScheduler implements BackgroundTaskScheduler {
@@ -155,14 +171,24 @@ class _WorkmanagerScheduler implements BackgroundTaskScheduler {
   @override
   Future<void> cancel(String uniqueName) =>
       Workmanager().cancelByUniqueName(uniqueName);
+
+  @override
+  Future<bool> isScheduled(String uniqueName) async {
+    try {
+      return await Workmanager().isScheduledByUniqueName(uniqueName);
+    } on Object {
+      // Unknown: asking again only moves the next check later.
+      return false;
+    }
+  }
 }
 
 /// Whether [task] is one of SiberiaGB's registered background sync tasks.
+/// The old iOS background fetch never comes: iOS turns it off for an app
+/// that lists BGTaskSchedulerPermittedIdentifiers in Info.plist.
 @visibleForTesting
 bool isBackgroundSyncTask(String task) =>
-    task == androidBackgroundTaskId ||
-    task == iosBackgroundTaskId ||
-    task == Workmanager.iOSBackgroundTask;
+    task == androidBackgroundTaskId || task == iosBackgroundTaskId;
 
 Future<void> initializeBackgroundNotifications({
   @visibleForTesting BackgroundTaskScheduler? scheduler,
@@ -199,7 +225,12 @@ Future<void> configureBackgroundNotifications(
     return;
   }
   if (target == TargetPlatform.iOS) {
-    await backend.registerIos();
+    // Every request restarts the 30 minute wait, and the app asks after
+    // each sync and setting change. Once queued, the plugin itself queues
+    // the next run whenever one starts.
+    if (!await backend.isScheduled(iosBackgroundTaskId)) {
+      await backend.registerIos();
+    }
   } else {
     await backend.registerAndroid();
   }
@@ -208,12 +239,10 @@ Future<void> configureBackgroundNotifications(
 @pragma('vm:entry-point')
 void schoolNotificationCallbackDispatcher() {
   Workmanager().executeTask((task, _) async {
+    final started = Stopwatch()..start();
     if (!isBackgroundSyncTask(task)) return true;
-    final source = task == Workmanager.iOSBackgroundTask
-        ? 'ios_fetch'
-        : task == iosBackgroundTaskId
-        ? 'ios'
-        : 'android';
+    final ios = task == iosBackgroundTaskId;
+    final source = ios ? 'ios' : 'android';
     try {
       WidgetsFlutterBinding.ensureInitialized();
       DartPluginRegistrant.ensureInitialized();
@@ -234,9 +263,10 @@ void schoolNotificationCallbackDispatcher() {
         notifications,
         null,
         homeWidget: const HomeWidgetBridge(),
-        timeBudget: defaultTargetPlatform == TargetPlatform.iOS
-            ? iosBackgroundTimeBudget
-            : androidBackgroundTimeBudget,
+        timeBudget: backgroundFetchBudget(
+          ios ? iosBackgroundTimeBudget : androidBackgroundTimeBudget,
+          started.elapsed,
+        ),
         source: source,
       );
       return true;

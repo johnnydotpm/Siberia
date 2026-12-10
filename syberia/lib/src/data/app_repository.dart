@@ -1040,7 +1040,9 @@ class AppRepository {
   /// that cannot be fetched is left out. When [partsFor] is given, each
   /// profile fetches only the diary parts its own notification settings need.
   /// When [timeout] is set (e.g. iOS BGAppRefreshTask budget), remaining
-  /// profiles are skipped once the budget is exhausted.
+  /// profiles are skipped once the budget is exhausted. A download still
+  /// running then is given up: it keeps nothing it brings, so the next check
+  /// fetches it again and notifies of it.
   Future<List<(SchoolProfile, AppSnapshot)>> fetchBackgroundSnapshots({
     Set<DiaryPart>? parts,
     Set<DiaryPart>? Function(SchoolProfile profile)? partsFor,
@@ -1051,6 +1053,7 @@ class AppRepository {
     await loadProfiles(reload: true);
     final results = <(SchoolProfile, AppSnapshot)>[];
     final watch = timeout == null ? null : (Stopwatch()..start());
+    var gaveUp = false;
     for (final profile in _profiles) {
       if (!profile.notify) continue;
       final profileParts = partsFor != null ? partsFor(profile) : parts;
@@ -1065,6 +1068,7 @@ class AppRepository {
           profile,
           profileParts,
           checkedAutoSync: true,
+          abandoned: () => gaveUp,
         );
         final snapshot = remaining == null
             ? await call
@@ -1072,6 +1076,8 @@ class AppRepository {
         if (snapshot != null) results.add((profile, snapshot));
       } on TimeoutException {
         // Stop fetching further profiles once the OS time budget is spent.
+        // Saving what the late download brings would skip its notifications.
+        gaveUp = true;
         break;
       } on Object {
         // The next check tries again.
@@ -1102,10 +1108,12 @@ class AppRepository {
     );
   }
 
+  /// [abandoned] tells that the caller stopped waiting: then nothing is saved.
   Future<AppSnapshot?> _backgroundSnapshot(
     SchoolProfile profile,
     Set<DiaryPart>? parts, {
     bool checkedAutoSync = false,
+    bool Function()? abandoned,
   }) async {
     if (_demo != null) return null;
     if (!checkedAutoSync && !await loadAutoSyncOnOpen()) return null;
@@ -1137,6 +1145,7 @@ class AppRepository {
           : preserved,
       previous,
     );
+    if (abandoned?.call() ?? false) return null;
     await store.write(live);
     await _remember(profile, live, session);
     return live;

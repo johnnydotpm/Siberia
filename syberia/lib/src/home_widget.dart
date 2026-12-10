@@ -239,7 +239,9 @@ class HomeWidgetBridge {
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   /// SharedPreferences key used by headless Android background workers when
-  /// [MainActivity]'s MethodChannel is not attached.
+  /// [MainActivity]'s MethodChannel is not attached. SiberiaApplication.kt
+  /// reads it from the FlutterSharedPreferences file, so it must be written
+  /// with the legacy SharedPreferences API, never SharedPreferencesAsync.
   static const backgroundPayloadKey = 'background_widget_payload_v1';
 
   /// Gives the widgets [payload], the lessons of the profile chosen for

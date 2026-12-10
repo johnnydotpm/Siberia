@@ -209,6 +209,50 @@ void main() {
     expect(isBackgroundSyncTask('unrelated'), isFalse);
   });
 
+  test('on iOS a queued check is not asked for again, which would move it '
+      'later', () async {
+    final scheduler = _FakeScheduler()..scheduled.add(iosBackgroundTaskId);
+    await configureBackgroundNotifications(
+      true,
+      scheduler: scheduler,
+      platform: TargetPlatform.iOS,
+      isWeb: false,
+    );
+    expect(scheduler.events, isEmpty);
+
+    scheduler.scheduled.clear();
+    await configureBackgroundNotifications(
+      true,
+      scheduler: scheduler,
+      platform: TargetPlatform.iOS,
+      isWeb: false,
+    );
+    expect(scheduler.events, ['registerIos']);
+  });
+
+  test('downloads get the budget left after the time kept for the rest', () {
+    expect(
+      backgroundFetchBudget(iosBackgroundTimeBudget, Duration.zero),
+      iosBackgroundTimeBudget - backgroundFinishReserve,
+    );
+    expect(
+      backgroundFetchBudget(
+        iosBackgroundTimeBudget,
+        const Duration(seconds: 4),
+      ),
+      iosBackgroundTimeBudget -
+          backgroundFinishReserve -
+          const Duration(seconds: 4),
+    );
+    expect(
+      backgroundFetchBudget(
+        iosBackgroundTimeBudget,
+        const Duration(seconds: 30),
+      ),
+      Duration.zero,
+    );
+  });
+
   test('BackgroundCheckRecord persists and reloads cleanly', () async {
     SharedPreferences.setMockInitialValues({});
     expect(await BackgroundCheckRecord.load(), isNull);
@@ -236,6 +280,11 @@ void main() {
         timeout: const Duration(milliseconds: 20),
       );
       expect(timedOut, isEmpty);
+      // The download given up keeps nothing when it ends after all, so the
+      // next check fetches it again and notifies of it.
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      final kept = await AppRepository().load();
+      expect(kept.grades.single.id, 'g-old');
 
       // Empty per-profile parts skips the network fetch altogether.
       final fastClient = _Client(_snapshot('new', DateTime.now()));
@@ -267,6 +316,11 @@ void main() {
 
 class _FakeScheduler implements BackgroundTaskScheduler {
   final events = <String>[];
+  final scheduled = <String>{};
+
+  @override
+  Future<bool> isScheduled(String uniqueName) async =>
+      scheduled.contains(uniqueName);
 
   @override
   Future<void> initialize() async => events.add('init');

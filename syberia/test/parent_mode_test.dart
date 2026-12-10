@@ -68,6 +68,8 @@ class _Presenter
   final shown = <String>[];
   final shownChannels = <(String?, String?)>[];
   final pending = <int, _Deferred>{};
+  final shownBodies = <String>[];
+  final cancelled = <int>{};
   @override
   Future<void> initialize() async {}
   @override
@@ -94,6 +96,7 @@ class _Presenter
     String? channelName,
   }) async {
     shown.add(title);
+    shownBodies.add(body);
     shownChannels.add((channelId, channelName));
   }
 
@@ -111,6 +114,7 @@ class _Presenter
 
   @override
   Future<void> cancelDeferred(int id) async {
+    cancelled.add(id);
     pending.remove(id);
   }
 }
@@ -334,6 +338,203 @@ void main() {
       ),
     );
     expect(presenter.pending[5000], isNull);
+  });
+  group('changed parent settings and what already went out', () {
+    const digestAt19 = ParentPreferences(digest: true, digestAt: 19 * 60);
+    bool quietId(int id) => id >= 3000 && id < 4000;
+
+    test('a summary that went out is not sent again or taken off the '
+        'shade', () async {
+      final presenter = _Presenter();
+      var now = DateTime(2026, 10, 30, 17);
+      final service = SchoolNotificationService(presenter, clock: () => now);
+      final profile = _profile.copyWith(parentPreferences: digestAt19);
+      await service.processSnapshot(_grades(0), profile: profile);
+      await service.processSnapshot(_grades(2), profile: profile);
+      expect(presenter.pending[5000]!.at, DateTime(2026, 10, 30, 19));
+
+      // The phone shows it at 19:00; at 21:00 the parent changes quiet hours.
+      presenter.cancelled.clear();
+      now = DateTime(2026, 10, 30, 21);
+      await service.rescheduleParentSchedules(
+        profile.copyWith(
+          parentPreferences: digestAt19.copyWith(
+            quietStart: 22 * 60,
+            quietEnd: 6 * 60,
+          ),
+        ),
+      );
+      expect(presenter.shown, isEmpty);
+      expect(presenter.cancelled, isNot(contains(5000)));
+    });
+
+    test('yesterday\'s summary is not queued again', () async {
+      final presenter = _Presenter();
+      var now = DateTime(2026, 10, 30, 17);
+      final service = SchoolNotificationService(presenter, clock: () => now);
+      final profile = _profile.copyWith(parentPreferences: digestAt19);
+      await service.processSnapshot(_grades(0), profile: profile);
+      await service.processSnapshot(_grades(2), profile: profile);
+      presenter.pending.remove(5000); // Delivered at 19:00.
+
+      now = DateTime(2026, 10, 31, 10);
+      await service.rescheduleParentSchedules(
+        profile.copyWith(
+          parentPreferences: digestAt19.copyWith(digestAt: 20 * 60),
+        ),
+      );
+      expect(presenter.pending[5000], isNull);
+      expect(presenter.shown, isEmpty);
+    });
+
+    test('a summary moved later after it went out counts only what came '
+        'since', () async {
+      final presenter = _Presenter();
+      var now = DateTime(2026, 10, 30, 17);
+      final service = SchoolNotificationService(presenter, clock: () => now);
+      var profile = _profile.copyWith(parentPreferences: digestAt19);
+      await service.processSnapshot(_grades(0), profile: profile);
+      await service.processSnapshot(_grades(2), profile: profile);
+      presenter.pending.remove(5000); // Delivered at 19:00.
+
+      now = DateTime(2026, 10, 30, 20);
+      profile = profile.copyWith(
+        parentPreferences: digestAt19.copyWith(digestAt: 22 * 60),
+      );
+      await service.rescheduleParentSchedules(profile);
+      now = DateTime(2026, 10, 30, 20, 30);
+      await service.processSnapshot(_grades(3), profile: profile);
+      expect(presenter.pending[5000]!.at, DateTime(2026, 10, 31, 7));
+      expect(presenter.pending[5000]!.body, 'New grades: 1');
+    });
+
+    test('turning the summary off sends the waiting one instead of losing '
+        'it', () async {
+      final presenter = _Presenter();
+      var now = DateTime(2026, 10, 30, 17);
+      final service = SchoolNotificationService(presenter, clock: () => now);
+      final profile = _profile.copyWith(parentPreferences: digestAt19);
+      await service.processSnapshot(_grades(0), profile: profile);
+      await service.processSnapshot(_grades(2), profile: profile);
+
+      now = DateTime(2026, 10, 30, 18);
+      await service.rescheduleParentSchedules(
+        profile.copyWith(parentPreferences: const ParentPreferences()),
+      );
+      expect(presenter.pending[5000], isNull);
+      expect(presenter.shown.single, contains('Evening summary'));
+      expect(presenter.shownBodies.single, 'New grades: 2');
+    });
+
+    test('last night\'s quiet-hours alerts are not queued again', () async {
+      final presenter = _Presenter();
+      var now = DateTime(2026, 10, 29, 23);
+      final service = SchoolNotificationService(presenter, clock: () => now);
+      final profile = _profile.copyWith(
+        parentPreferences: const ParentPreferences(
+          quietStart: 22 * 60,
+          quietEnd: 7 * 60,
+        ),
+      );
+      await service.processSnapshot(_grades(0), profile: profile);
+      await service.processSnapshot(_grades(2), profile: profile);
+      expect(presenter.pending.keys.where(quietId), isNotEmpty);
+      presenter.pending.clear(); // Delivered at 07:00.
+      presenter.cancelled.clear();
+
+      now = DateTime(2026, 10, 30, 23);
+      await service.rescheduleParentSchedules(
+        profile.copyWith(
+          parentPreferences: const ParentPreferences(
+            quietStart: 22 * 60,
+            quietEnd: 6 * 60 + 30,
+          ),
+        ),
+      );
+      expect(presenter.pending, isEmpty);
+      expect(presenter.shown, isEmpty);
+      expect(presenter.cancelled.where(quietId), isEmpty);
+    });
+
+    test('quiet-hours alerts waiting come now once the quiet hours are '
+        'off', () async {
+      final presenter = _Presenter();
+      var now = DateTime(2026, 10, 29, 23);
+      final service = SchoolNotificationService(presenter, clock: () => now);
+      final profile = _profile.copyWith(
+        parentPreferences: const ParentPreferences(
+          quietStart: 22 * 60,
+          quietEnd: 7 * 60,
+        ),
+      );
+      await service.processSnapshot(_grades(0), profile: profile);
+      await service.processSnapshot(_grades(2), profile: profile);
+      expect(presenter.pending.keys.where(quietId), isNotEmpty);
+
+      now = DateTime(2026, 10, 29, 23, 30);
+      await service.rescheduleParentSchedules(
+        profile.copyWith(
+          parentPreferences: const ParentPreferences(quiet: false),
+        ),
+      );
+      expect(presenter.pending.keys.where(quietId), isEmpty);
+      expect(presenter.shown.single, contains('New grades'));
+      expect(presenter.shownBodies.single, contains('2'));
+
+      // Sent, they are not sent again on the next change.
+      await service.rescheduleParentSchedules(
+        profile.copyWith(parentPreferences: const ParentPreferences()),
+      );
+      expect(presenter.shown, hasLength(1));
+    });
+
+    test('quiet-hours alerts waiting move to the new end of the quiet '
+        'hours', () async {
+      final presenter = _Presenter();
+      final now = DateTime(2026, 10, 29, 23);
+      final service = SchoolNotificationService(presenter, clock: () => now);
+      final profile = _profile.copyWith(
+        parentPreferences: const ParentPreferences(
+          quietStart: 22 * 60,
+          quietEnd: 7 * 60,
+        ),
+      );
+      await service.processSnapshot(_grades(0), profile: profile);
+      await service.processSnapshot(_grades(2), profile: profile);
+      await service.rescheduleParentSchedules(
+        profile.copyWith(
+          parentPreferences: const ParentPreferences(
+            quietStart: 22 * 60,
+            quietEnd: 6 * 60 + 30,
+          ),
+        ),
+      );
+      final queued = presenter.pending.entries.where((e) => quietId(e.key));
+      expect(queued.single.value.at, DateTime(2026, 10, 30, 6, 30));
+      expect(presenter.shown, isEmpty);
+    });
+
+    test('alerts queued before an update keep counting with the new release '
+        'key', () async {
+      final presenter = _Presenter();
+      final now = DateTime(2026, 10, 29, 23);
+      final service = SchoolNotificationService(presenter, clock: () => now);
+      final profile = _profile.copyWith(
+        parentPreferences: const ParentPreferences(
+          quietStart: 22 * 60,
+          quietEnd: 7 * 60,
+        ),
+      );
+      await service.processSnapshot(_grades(0), profile: profile);
+      // What an earlier version saved: the release day without its time.
+      final prefs = await SharedPreferences.getInstance();
+      final key = 'parent_quiet_v1_${profile.id}_grades';
+      await prefs.setInt(key, 2);
+      await prefs.setString('${key}_release', '2026-10-30');
+      await service.processSnapshot(_grades(1), profile: profile);
+      final queued = presenter.pending.entries.where((e) => quietId(e.key));
+      expect(queued.single.value.body, contains('3'));
+    });
   });
   test(
     'role change persists and does not change the mailbox used for sending',

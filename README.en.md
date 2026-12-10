@@ -41,7 +41,7 @@ Librus is a bundled plugin using the same interface as the other diaries. Fryder
 - Remarks
 - Notifications across eight categories: grades, messages, announcements, remarks, attendance, events, homework, and timetable; with several profiles they carry the profile's name, and each profile has its own switch
 - Test reminders the evening before or that morning, at a time you choose (Android and iOS)
-- Background data synchronization (Android)
+- Background data synchronization on Android and iOS; on iOS the system picks when it runs, usually no more often than every 30 minutes, and only with Background App Refresh on
 - The app is available in five languages: Polish, English, Russian, German, and Ukrainian
 - Works on Android, iOS, Windows and Linux
 - A Liquid Glass design: drawn with real system bars on iOS 26 and newer, and recreated by the app itself to the same measurements on Android 10 and newer; the classic design stays available in Settings
