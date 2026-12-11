@@ -1451,7 +1451,17 @@ JustificationState justificationState(String status) {
   if (any(['reject', 'denied', 'decline', 'odrzu', 'odmow', 'odmów'])) {
     return JustificationState.rejected;
   }
-  if (any(['pend', 'wait', 'new', 'sent', 'oczek', 'nowe', 'wysł', 'wysl'])) {
+  if (any([
+    'pend',
+    'wait',
+    'new',
+    'send',
+    'sent',
+    'oczek',
+    'nowe',
+    'wysł',
+    'wysl',
+  ])) {
     return JustificationState.pending;
   }
   return JustificationState.unknown;
