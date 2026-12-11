@@ -813,7 +813,8 @@ class _PageList extends StatelessWidget {
 }
 
 /// A page with nothing to list. Inside the glass chrome the large title stays
-/// in place above the placeholder.
+/// in place above the placeholder. Pulled, it refreshes as the pages with
+/// something on them do.
 class _PageEmpty extends StatelessWidget {
   const _PageEmpty(this.text, {this.icon = Icons.inbox_rounded});
   final String text;
@@ -821,6 +822,33 @@ class _PageEmpty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final page = _layout(context);
+    final controller = _ControllerScope.maybeOf(context);
+    if (controller == null) return page;
+    final hidden = GlassPageScope.maybeOf(context) == null
+        ? 0.0
+        : MediaQuery.paddingOf(context).top;
+    return _Refresh(
+      controller: controller,
+      // Below the scope the refresh gives.
+      child: Builder(
+        builder: (context) => LayoutBuilder(
+          builder: (context, constraints) => CustomScrollView(
+            slivers: [
+              ?_refreshSliver(context, hidden: hidden),
+              // The page as it was, a screen high, so it moves only to be
+              // pulled.
+              SliverToBoxAdapter(
+                child: SizedBox(height: constraints.maxHeight, child: page),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _layout(BuildContext context) {
     final message = _moduleIssue(context) ?? text;
     final scope = GlassPageScope.maybeOf(context);
     if (scope == null) {

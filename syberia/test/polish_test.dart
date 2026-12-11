@@ -478,6 +478,35 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
+    for (final design in ['classic', 'glass']) {
+      testWidgets('in $design, a page with nothing on it pulls to refresh', (
+        tester,
+      ) async {
+        SharedPreferences.setMockInitialValues({
+          'app_design_v1': design,
+          'app_locale_v1': 'en',
+        });
+        if (design == 'glass') {
+          GlassPlatform.debugSetBackend(GlassBackend.rendered);
+          addTearDown(() => GlassPlatform.debugSetBackend(GlassBackend.none));
+        }
+        final repository = _Repository(_snapshot());
+        // Homework, attendance, announcements and notices, all empty.
+        for (final (index, tab) in [4, 6, 7, 8].indexed) {
+          final controller = await _pump(tester, repository, tab: tab);
+          await tester.flingFrom(
+            tester.getCenter(find.byType(Scaffold).first),
+            const Offset(0, 400),
+            1500,
+          );
+          await tester.pumpAndSettle();
+          expect(repository.syncs, index + 1, reason: 'tab $tab');
+          await tester.pumpWidget(const SizedBox.shrink());
+          controller.dispose();
+        }
+      });
+    }
+
     testWidgets('in classic, the pull shows at the top, over the strip', (
       tester,
     ) async {
