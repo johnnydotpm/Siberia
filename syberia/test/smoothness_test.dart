@@ -412,6 +412,184 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
+    group('the strip swiped', () {
+      Finder chip(DateTime day) => find.byKey(
+        ValueKey('timetable-day-${DateFormat('yyyy-MM-dd').format(day)}'),
+      );
+      final next = _day(_monday, 7);
+      final wednesday = _day(_monday, 2);
+      final nextWednesday = _day(next, 2);
+
+      /// The timetable at the Wednesday of the week with lessons, which has
+      /// lessons the week after too.
+      Future<_Repository> open(WidgetTester tester) async {
+        final repository = _Repository(
+          _snapshot(lessons: [...week(_monday), ...week(next)]),
+        );
+        await _pump(tester, repository, tab: 1);
+        await tester.tap(chip(wednesday));
+        await tester.pumpAndSettle();
+        expect(find.text(_title(wednesday)), findsOneWidget);
+        return repository;
+      }
+
+      for (final design in ['classic', 'glass']) {
+        testWidgets('in $design, turns the week, on the same day of it', (
+          tester,
+        ) async {
+          SharedPreferences.setMockInitialValues({
+            'app_design_v1': design,
+            'app_locale_v1': 'en',
+          });
+          final repository = await open(tester);
+          await tester.fling(chip(wednesday), const Offset(-150, 0), 1000);
+          await tester.pumpAndSettle();
+          expect(find.text(_title(nextWednesday)), findsOneWidget);
+          expect(find.text('Przedmiot 2 ${next.day}'), findsOneWidget);
+          expect(_picked(tester, nextWednesday), 1);
+          expect(chip(wednesday), findsNothing);
+          // That week was here already.
+          expect(repository.fetched, isEmpty);
+
+          // The days below swipe on from there.
+          await tester.fling(
+            find.byType(PageView),
+            const Offset(-300, 0),
+            1000,
+          );
+          await tester.pumpAndSettle();
+          expect(find.text(_title(_day(next, 3))), findsOneWidget);
+
+          // Back, and back again, to a week not loaded yet.
+          await tester.fling(chip(_day(next, 3)), const Offset(150, 0), 1000);
+          await tester.pumpAndSettle();
+          expect(find.text(_title(_day(_monday, 3))), findsOneWidget);
+          await tester.fling(
+            chip(_day(_monday, 3)),
+            const Offset(150, 0),
+            1000,
+          );
+          await tester.pumpAndSettle();
+          final lastMonday = _day(_monday, -7);
+          expect(find.text(_title(_day(lastMonday, 3))), findsOneWidget);
+          expect(_picked(tester, _day(lastMonday, 3)), 1);
+          expect(repository.fetched, [lastMonday]);
+          await tester.pumpWidget(const SizedBox.shrink());
+        });
+      }
+
+      testWidgets('follows the finger; a short drag springs back', (
+        tester,
+      ) async {
+        await open(tester);
+        final before = tester.getRect(chip(wednesday));
+        final drag = await tester.startGesture(
+          tester.getCenter(chip(wednesday)),
+        );
+        for (var step = 0; step < 10; step++) {
+          await drag.moveBy(const Offset(-10, 0));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        final moved = tester.getRect(chip(wednesday));
+        expect(moved.left, lessThan(before.left - 60));
+        expect(moved.top, before.top);
+        // The next week comes in right after this one.
+        expect(
+          tester.getRect(chip(next)).left -
+              tester.getRect(chip(_day(_monday, 4))).right,
+          closeTo(6, 0.5),
+        );
+        // Nothing is picked while the finger is down.
+        expect(find.text(_title(wednesday)), findsOneWidget);
+        expect(_picked(tester, wednesday), 1);
+
+        // Let go, still, short of the middle: back as it was.
+        await tester.pump(const Duration(milliseconds: 300));
+        await drag.up();
+        await tester.pumpAndSettle();
+        expect(tester.getRect(chip(wednesday)), before);
+        expect(chip(next), findsNothing);
+        expect(find.text(_title(wednesday)), findsOneWidget);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+
+      testWidgets('a slow drag past the middle turns the week', (tester) async {
+        await open(tester);
+        final drag = await tester.startGesture(
+          tester.getCenter(chip(wednesday)),
+        );
+        for (var step = 0; step < 22; step++) {
+          await drag.moveBy(const Offset(-10, 0));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await tester.pump(const Duration(milliseconds: 300));
+        await drag.up();
+        await tester.pumpAndSettle();
+        expect(find.text(_title(nextWednesday)), findsOneWidget);
+        expect(_picked(tester, nextWednesday), 1);
+        expect(chip(wednesday), findsNothing);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+
+      testWidgets('the day below slides in with the week, from its side', (
+        tester,
+      ) async {
+        await open(tester);
+        final going = find.text(_title(wednesday));
+        final coming = find.text(_title(nextWednesday));
+        final at = tester.getRect(going).left;
+        await tester.fling(chip(wednesday), const Offset(-150, 0), 1000);
+        var together = 0;
+        double? last;
+        for (var frame = 0; frame < 30; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          if (coming.evaluate().isEmpty) continue;
+          final left = tester.getRect(coming).left;
+          // From the right, steadily, never back.
+          if (last == null) expect(left, greaterThan(at + 100));
+          if (last != null) expect(left, lessThanOrEqualTo(last + 0.01));
+          last = left;
+          if (going.evaluate().isNotEmpty) {
+            together++;
+            // The day going leaves to the left, a page ahead of it.
+            final gone = tester.getRect(going).left;
+            expect(gone, lessThan(at + 0.01));
+            expect(left - gone, closeTo(400, 1));
+          }
+        }
+        expect(together, greaterThan(5));
+        await tester.pumpAndSettle();
+        expect(going, findsNothing);
+        expect(tester.getRect(coming).left, at);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+
+      testWidgets('with animations off, the week comes at once', (
+        tester,
+      ) async {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+        );
+        await open(tester);
+        final swipe = await tester.startGesture(
+          tester.getCenter(chip(wednesday)),
+        );
+        for (var step = 0; step < 25; step++) {
+          await swipe.moveBy(const Offset(-10, 0));
+          await tester.pump(const Duration(milliseconds: 1));
+        }
+        await swipe.up();
+        await tester.pump();
+        expect(find.text(_title(nextWednesday)), findsOneWidget);
+        expect(find.text(_title(wednesday)), findsNothing);
+        expect(chip(wednesday), findsNothing);
+        expect(_picked(tester, nextWednesday), 1);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    });
+
     testWidgets('today opens at the lesson on now', (tester) async {
       final current = _now.subtract(const Duration(minutes: 20));
       final lessons = [
