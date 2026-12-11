@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -59,7 +60,7 @@ Future<(AppController, _Bridge)> _twoProfiles() async {
     'auto_sync_on_open_v1': false,
     'app_design_v1': 'classic',
   });
-  final world = FakeLibrusWorld()..syncedAt = DateTime.now;
+  final world = FakeLibrusWorld()..syncedAt = () => clock.now();
   final repository = world.repository();
   final found = await repository.signIn(username: familyEmail, password: 'x');
   for (final profile in await repository.addProfiles(found.students)) {

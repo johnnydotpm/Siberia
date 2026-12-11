@@ -790,7 +790,7 @@ String _date(DateTime value) => DateFormat('dd.MM.yyyy').format(value);
 /// A date in a list: the day and month, and the year only when it is not
 /// this one.
 String _shortDate(BuildContext context, DateTime value) => DateFormat(
-  value.year == DateTime.now().year ? 'dd.MM' : 'dd.MM.yyyy',
+  value.year == clock.now().year ? 'dd.MM' : 'dd.MM.yyyy',
   Localizations.localeOf(context).toLanguageTag(),
 ).format(value);
 

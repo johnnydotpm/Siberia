@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
@@ -20,7 +21,7 @@ Future<(AppController, FakeLibrusWorld)> _app({
     'app_design_v1': 'classic',
     'app_locale_v1': 'en',
   });
-  final world = FakeLibrusWorld()..syncedAt = syncedAt ?? DateTime.now;
+  final world = FakeLibrusWorld()..syncedAt = syncedAt ?? () => clock.now();
   if (change != null) world.changes['kid-regular'] = change;
   final repository = world.repository();
   final found = await repository.signIn(username: familyEmail, password: 'x');
@@ -53,7 +54,7 @@ void main() {
   group('numbers and time', () {
     testWidgets('an opened message says its day in words and keeps its '
         'short date', (tester) async {
-      final now = DateTime.now();
+      final now = clock.now();
       final today = DateTime(now.year, now.month, now.day, 0, 5);
       // By the calendar: 20 × 24 hours may cross a change of the clocks.
       final old = DateTime(now.year, now.month, now.day - 20, 0, 5);
@@ -91,7 +92,7 @@ void main() {
     testWidgets('a month of this year is headed without its year', (
       tester,
     ) async {
-      final now = DateTime.now();
+      final now = clock.now();
       // The 1st of the month before last: this year from March on.
       final month = DateTime(now.year, now.month - 2, 1, 9);
       final (controller, _) = await _app(
@@ -113,17 +114,14 @@ void main() {
 
     testWidgets('"synced just now" in the settings turns into minutes on its '
         'own', (tester) async {
-      final syncedAt = DateTime.now().subtract(const Duration(seconds: 57));
+      final syncedAt = clock.now().subtract(const Duration(seconds: 57));
       final (controller, _) = await _app(syncedAt: () => syncedAt);
       controller.selectTab(9);
       await _pump(tester, controller);
       Text line() =>
           tester.widget(find.byKey(const ValueKey('settings-synced-ago')));
       expect(line().data, 'Synced just now');
-      // Real time passes the minute; the clock's next tick redraws it.
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(seconds: 4)),
-      );
+      // A minute on, the clock's next tick redraws it.
       await tester.pump(const Duration(minutes: 1));
       expect(line().data, 'Synced 1 min ago');
       await tester.pumpWidget(const SizedBox.shrink());
@@ -153,9 +151,9 @@ void main() {
                 subject: subject,
                 value: value,
                 description: '',
-                date: DateTime.now().subtract(const Duration(days: 30)),
+                date: clock.now().subtract(const Duration(days: 30)),
                 weight: 1,
-                semester: DateTime.now().month >= 2 && DateTime.now().month <= 8
+                semester: clock.now().month >= 2 && clock.now().month <= 8
                     ? 2
                     : 1,
               ),

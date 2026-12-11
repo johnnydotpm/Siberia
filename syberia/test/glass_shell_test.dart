@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -624,7 +625,7 @@ void main() {
 }
 
 AppSnapshot _snapshot(int messages) {
-  final now = DateTime.now();
+  final now = clock.now();
   return AppSnapshot(
     profile: const StudentProfile(
       id: '1',

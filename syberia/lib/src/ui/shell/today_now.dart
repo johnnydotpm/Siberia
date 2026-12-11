@@ -31,7 +31,7 @@ class _MinuteClockState extends State<_MinuteClock> {
   }
 
   void _schedule() {
-    final now = DateTime.now();
+    final now = clock.now();
     final nextMinute = DateTime(
       now.year,
       now.month,
@@ -53,5 +53,5 @@ class _MinuteClockState extends State<_MinuteClock> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.builder(context, DateTime.now());
+  Widget build(BuildContext context) => widget.builder(context, clock.now());
 }

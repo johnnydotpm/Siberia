@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -136,7 +137,7 @@ class _SignedIn extends AppRepository {
     attendance: const [],
     announcements: const [],
     notices: const [],
-    lastSync: DateTime.now(),
+    lastSync: clock.now(),
   );
 }
 

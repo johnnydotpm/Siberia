@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:clock/clock.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform.dart';
@@ -134,7 +135,7 @@ void main() {
   });
 
   test('an unknown subject brings fresh lists once they are old', () async {
-    var now = DateTime.now();
+    var now = clock.now();
     var newSubject = false;
     final requests = <String>[];
     final client = LibrusClient(
@@ -194,7 +195,7 @@ void main() {
   test(
     'a name missing even from fresh lists is not looked for again',
     () async {
-      var now = DateTime.now();
+      var now = clock.now();
       final requests = <String>[];
       final client = LibrusClient(
         clock: () => now,
@@ -1104,7 +1105,7 @@ void main() {
   });
 
   group('days off', () {
-    final today = DateTime.now();
+    final today = clock.now();
     String day(int offset) {
       final value = DateTime(today.year, today.month, today.day + offset);
       return '${value.year}-${value.month.toString().padLeft(2, '0')}-'
@@ -1403,7 +1404,7 @@ void main() {
     });
 
     test('lists saved by an older version are fetched again at once', () async {
-      final now = DateTime.now();
+      final now = clock.now();
       final requests = <String>[];
       final cache = _MemoryReferenceCache();
       final client = LibrusClient(
@@ -1436,7 +1437,7 @@ void main() {
     });
 
     test('a lesson the lists do not know brings them again once old', () async {
-      var now = DateTime.now();
+      var now = clock.now();
       var newLesson = false;
       final requests = <String>[];
       final client = LibrusClient(

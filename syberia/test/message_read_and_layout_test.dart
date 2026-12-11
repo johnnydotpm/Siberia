@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -266,7 +267,7 @@ void main() {
         sender: '',
         subject: 'Sent subject',
         preview: '',
-        receivedAt: DateTime.now(),
+        receivedAt: clock.now(),
         unread: false,
         hasAttachments: false,
         sent: true,
@@ -375,10 +376,7 @@ void main() {
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-    final now = DateTime.now();
-    // A lesson under way, which cannot cross midnight.
-    if (now.hour < 1 || now.hour == 23) return;
-    final start = now.subtract(const Duration(minutes: 9));
+    final start = clock.now().subtract(const Duration(minutes: 9));
     final controller = await load(
       _ReadClient(),
       _data().copyWith(
@@ -399,13 +397,14 @@ void main() {
     final card = find.byKey(const ValueKey('today-now-card'));
     expect(card, findsOneWidget);
     expect(find.text('Ends in 36 min'), findsOneWidget);
-    expect(lessonProgress(tester), closeTo(0.2, 0.01));
-    // Animation ticks and rebuilds must not make the real lesson end early.
+    expect(lessonProgress(tester), closeTo(9 / 45, 0.002));
+    // The bar follows the clock: animation ticks and rebuilds must not make
+    // the lesson end early. Half a minute on, it is half a minute further.
     await tester.pump(const Duration(seconds: 30));
     await controller.setColorMode(AppColorMode.amoled);
     await tester.pumpAndSettle();
     expect(find.text('Ends in 36 min'), findsOneWidget);
-    expect(lessonProgress(tester), closeTo(0.2, 0.01));
+    expect(lessonProgress(tester), closeTo(9.5 / 45, 0.002));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
@@ -431,7 +430,7 @@ void main() {
       final grid = find
           .descendant(of: picker, matching: find.byType(GridView))
           .first;
-      final now = DateTime.now();
+      final now = clock.now();
       final last = DateTime(now.year, now.month + 1, 0);
       final lastDay = find
           .descendant(of: picker, matching: find.text('${last.day}'))
@@ -492,7 +491,7 @@ AppSnapshot _data() => AppSnapshot(
   attendance: const [],
   announcements: const [],
   notices: const [],
-  lastSync: DateTime.now(),
+  lastSync: clock.now(),
 );
 
 class _ReadClient extends LibrusClient {

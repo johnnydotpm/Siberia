@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,7 +27,7 @@ void main() {
           sender: 'Teacher',
           subject: 'Subject $id',
           preview: '',
-          receivedAt: DateTime.now(),
+          receivedAt: clock.now(),
           unread: true,
           hasAttachments: false,
         ),
@@ -34,7 +35,7 @@ void main() {
   );
 
   test('combined selection routes colliding message IDs to their own profiles and retains failed deletions', () async {
-    final world = FakeLibrusWorld()..syncedAt = DateTime.now;
+    final world = FakeLibrusWorld()..syncedAt = () => clock.now();
     world.changes['kid-regular'] = withMail;
     world.changes['kid-music'] = withMail;
     final repo = world.repository();
@@ -71,7 +72,7 @@ void main() {
   });
 
   test('switching profiles during deletion finishes only the in-flight message in its original cache', () async {
-    final world = FakeLibrusWorld()..syncedAt = DateTime.now;
+    final world = FakeLibrusWorld()..syncedAt = () => clock.now();
     world.changes['kid-regular'] = withMail;
     world.changes['kid-music'] = withMail;
     final repo = world.repository();

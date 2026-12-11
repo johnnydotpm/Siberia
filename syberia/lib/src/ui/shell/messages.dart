@@ -340,7 +340,7 @@ class _MessagesState extends State<_Messages> {
         ? controller.sentMessagesError
         : controller.snapshot.messagesError;
     final loadingSent = sentFolder && controller.loadingSentMessages;
-    final now = DateTime.now();
+    final now = clock.now();
     final rows = _rows(messages, now);
     Future<void> refresh() => sentFolder
         ? controller.refreshSentMessages(force: true)
@@ -842,7 +842,7 @@ class _MessagesStatusRow extends StatelessWidget {
     final second = sentFolder
         ? null
         : context.trArgs('messagesUpdatedAt', {
-            'time': _messageTime(context, synced, DateTime.now()),
+            'time': _messageTime(context, synced, clock.now()),
           });
     final small = theme.textTheme.bodySmall?.copyWith(
       color: colors.onSurfaceVariant,
@@ -1699,7 +1699,7 @@ String _messageStamp(
   DateTime? now,
   bool inSentence = false,
 }) {
-  final days = calendarDaysBetween(value, now ?? DateTime.now());
+  final days = calendarDaysBetween(value, now ?? clock.now());
   var day = switch (days) {
     0 => context.tr('messagesToday'),
     1 => context.tr('messagesYesterday'),

@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -17,7 +18,7 @@ Future<(AppController, FakeLibrusWorld)> _app({
     'app_design_v1': 'classic',
     'app_locale_v1': 'en',
   });
-  final world = FakeLibrusWorld()..syncedAt = DateTime.now;
+  final world = FakeLibrusWorld()..syncedAt = () => clock.now();
   if (change != null) world.changes['kid-regular'] = change;
   final repository = world.repository();
   final found = await repository.signIn(username: familyEmail, password: 'x');
@@ -41,7 +42,7 @@ SchoolMessage _message(String id, String subject, {bool unread = false}) =>
       sender: 'Nauczyciel Testowy',
       subject: subject,
       preview: 'Treść',
-      receivedAt: DateTime.now().subtract(Duration(hours: id.hashCode % 5)),
+      receivedAt: clock.now().subtract(Duration(hours: id.hashCode % 5)),
       unread: unread,
     );
 
@@ -91,7 +92,7 @@ void main() {
     testWidgets('homework is found by words typed without them', (
       tester,
     ) async {
-      final soon = _dayOf(DateTime.now()).add(const Duration(days: 2));
+      final soon = _dayOf(clock.now()).add(const Duration(days: 2));
       final (controller, _) = await _app(
         change: (data) => data.copyWith(
           events: [
@@ -233,7 +234,7 @@ void main() {
 
   testWidgets('the lesson on Today opens the timetable at its day, wherever '
       'the timetable was left', (tester) async {
-    final now = DateTime.now();
+    final now = clock.now();
     final today = _dayOf(now);
     // Another day of this week, with a lesson to pick it by.
     final monday = today.subtract(Duration(days: today.weekday - 1));
@@ -284,7 +285,7 @@ void main() {
   testWidgets('a week that came back empty is asked for again after a sync', (
     tester,
   ) async {
-    final today = _dayOf(DateTime.now());
+    final today = _dayOf(clock.now());
     final monday = today.subtract(Duration(days: today.weekday - 1));
     final (controller, world) = await _app(
       change: (data) => data.copyWith(

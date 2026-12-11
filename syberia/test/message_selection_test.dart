@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -211,7 +212,7 @@ void main() {
 class _Repository extends AppRepository {
   @override
   Future<AppSnapshot> load() async {
-    final now = DateTime.now();
+    final now = clock.now();
     final base = studentSnapshot('s1', 'a');
     SchoolMessage message(String id, String sender, String subject, int days) =>
         SchoolMessage(

@@ -9,7 +9,10 @@ import 'package:syberia/src/school_notifications.dart';
 import 'package:syberia/src/state/app_controller.dart';
 import 'package:syberia/src/test_reminders.dart';
 
-final _now = DateTime.now();
+import 'support/test_clock.dart';
+
+/// The widget tests' day and time.
+final _now = testNow;
 final _tomorrow = DateTime(_now.year, _now.month, _now.day + 1);
 
 SchoolEvent _homework(String id, String subject, String title) => SchoolEvent(
@@ -180,30 +183,34 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  test('done homework is not reminded of', () async {
-    SharedPreferences.setMockInitialValues({});
-    final presenter = _Presenter();
-    final service = SchoolNotificationService(presenter);
-    await service.saveSettings(
-      const SchoolNotificationSettings(
-        reminders: TestReminderSettings(
-          evening: false,
-          morning: true,
-          homework: true,
+  // Tomorrow's homework, by the widget tests' day.
+  test(
+    'done homework is not reminded of',
+    () => atTestNow(() async {
+      SharedPreferences.setMockInitialValues({});
+      final presenter = _Presenter();
+      final service = SchoolNotificationService(presenter);
+      await service.saveSettings(
+        const SchoolNotificationSettings(
+          reminders: TestReminderSettings(
+            evening: false,
+            morning: true,
+            homework: true,
+          ),
         ),
-      ),
-    );
-    await service.updateReminders(_snapshot());
-    expect(presenter.scheduled.single.body, contains('Matematyka'));
-    expect(presenter.scheduled.single.body, contains('Fizyka'));
+      );
+      await service.updateReminders(_snapshot());
+      expect(presenter.scheduled.single.body, contains('Matematyka'));
+      expect(presenter.scheduled.single.body, contains('Fizyka'));
 
-    await HomeworkDoneStore.write(await SharedPreferences.getInstance(), {
-      'hw1': _tomorrow,
-    });
-    await service.updateReminders(_snapshot());
-    expect(presenter.scheduled.single.body, isNot(contains('Matematyka')));
-    expect(presenter.scheduled.single.body, contains('Fizyka'));
-  });
+      await HomeworkDoneStore.write(await SharedPreferences.getInstance(), {
+        'hw1': _tomorrow,
+      });
+      await service.updateReminders(_snapshot());
+      expect(presenter.scheduled.single.body, isNot(contains('Matematyka')));
+      expect(presenter.scheduled.single.body, contains('Fizyka'));
+    }),
+  );
 }
 
 class _Repository extends AppRepository {

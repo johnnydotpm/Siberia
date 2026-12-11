@@ -10,7 +10,10 @@ import 'package:syberia/src/ui/glass/glass_controls_small.dart';
 import 'package:syberia/src/ui/glass/glass_platform.dart';
 import 'package:syberia/src/ui/glass/glass_shell.dart';
 
-final _now = DateTime.now();
+import 'support/test_clock.dart';
+
+/// The widget tests' day and time.
+final _now = testNow;
 final _today = DateTime(_now.year, _now.month, _now.day);
 
 AppSnapshot _snapshot() => AppSnapshot(

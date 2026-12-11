@@ -169,7 +169,7 @@ List<(String?, String)> _prymusSchoolAverages(
 
 /// The semester under way: the second from February to August.
 int _preferredSemester(List<Grade> grades) {
-  final now = DateTime.now();
+  final now = clock.now();
   final preferred = now.month >= 2 && now.month <= 8 ? 2 : 1;
   final available = grades.map((grade) => grade.semester).toSet();
   return available.contains(preferred) || available.isEmpty
@@ -191,7 +191,7 @@ class _GradesOverview extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final average = settings.average(grades);
-    final now = DateTime.now();
+    final now = clock.now();
     final fresh = grades.where((grade) => _isNewGrade(grade, now)).length;
     final buckets = <int, int>{};
     for (final grade in grades) {
@@ -346,7 +346,7 @@ class _TogetherGradesOverview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final now = DateTime.now();
+    final now = clock.now();
     final rows = [
       for (final profile in controller.togetherProfiles)
         if (grades.where((grade) => grade.source == profile.id).toList()
@@ -504,7 +504,7 @@ class _GradeChip extends StatelessWidget {
         ),
       ),
     );
-    if (!showNew || !_isNewGrade(grade, DateTime.now())) return chip;
+    if (!showNew || !_isNewGrade(grade, clock.now())) return chip;
     return Stack(
       clipBehavior: Clip.none,
       children: [

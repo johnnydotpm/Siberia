@@ -6,7 +6,10 @@ import 'package:syberia/src/data/app_repository.dart';
 import 'package:syberia/src/domain/models.dart';
 import 'package:syberia/src/state/app_controller.dart';
 
-final _now = DateTime.now();
+import 'support/test_clock.dart';
+
+/// The widget tests' day and time.
+final _now = testNow;
 DateTime _day(int offset) => DateTime(_now.year, _now.month, _now.day + offset);
 
 FreeDay _holiday(int from, int to, {String name = 'Ferie zimowe'}) => FreeDay(

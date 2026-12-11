@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
@@ -11,7 +12,10 @@ import 'package:syberia/src/domain/models.dart';
 import 'package:syberia/src/domain/sync_news.dart';
 import 'package:syberia/src/state/app_controller.dart';
 
-final _now = DateTime.now();
+import 'support/test_clock.dart';
+
+/// The widget tests' day and time.
+final _now = testNow;
 final _today = DateTime(_now.year, _now.month, _now.day);
 
 /// Monday of next week: every day of it is still to come.
@@ -118,7 +122,7 @@ double _shownHeight(WidgetTester tester, Finder finder) => tester
 
 /// The timetable's heading for [day], with the year once it is another.
 String _title(DateTime day) =>
-    (day.year == DateTime.now().year
+    (day.year == clock.now().year
             ? DateFormat.MMMMEEEEd('en')
             : DateFormat.yMMMMEEEEd('en'))
         .format(day);
@@ -409,8 +413,6 @@ void main() {
     });
 
     testWidgets('today opens at the lesson on now', (tester) async {
-      // Seven lessons before it and two after must fit in today.
-      if (_now.hour < 9 || _now.hour >= 22) return;
       final current = _now.subtract(const Duration(minutes: 20));
       final lessons = [
         for (var index = 0; index < 10; index++)

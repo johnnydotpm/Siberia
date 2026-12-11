@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,7 +31,7 @@ void main() {
           sender: 'Nauczyciel',
           subject: 'Temat $id',
           preview: '',
-          receivedAt: DateTime.now(),
+          receivedAt: clock.now(),
           unread: true,
         ),
     ],
@@ -38,7 +39,7 @@ void main() {
 
   /// Two profiles of one login, synced once, and a controller over them.
   Future<(FakeLibrusWorld, AppController, List<SchoolProfile>)> open() async {
-    final world = FakeLibrusWorld()..syncedAt = DateTime.now;
+    final world = FakeLibrusWorld()..syncedAt = () => clock.now();
     world.changes['kid-regular'] = withMail;
     world.changes['kid-music'] = withMail;
     final repository = world.repository();
@@ -60,7 +61,7 @@ void main() {
       final first = controller.activeProfile!;
       final other = profiles.firstWhere((profile) => profile.id != first.id);
       final login = first.synergiaLogin!;
-      final day = DateTime.now().add(const Duration(days: 21));
+      final day = clock.now().add(const Duration(days: 21));
       world.weekLessons[login] = [
         Lesson(
           id: 'far',

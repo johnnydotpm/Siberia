@@ -867,7 +867,7 @@ class _TodayEditorState extends State<_TodayEditor> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final look = _EditLook.of(context);
-    final now = DateTime.now();
+    final now = clock.now();
     final anchor = _anchor;
     final blocks = _shownBlocks(anchor);
     final insets = MediaQuery.paddingOf(context);
@@ -2309,7 +2309,7 @@ class _TodayGalleryState extends State<_TodayGallery> {
     builder: (context, _) {
       final theme = Theme.of(context);
       final look = _EditLook.of(context);
-      final now = DateTime.now();
+      final now = clock.now();
       final tiles = !controller.together;
       final shown = [
         if (tiles)

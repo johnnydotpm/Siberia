@@ -345,7 +345,7 @@ class _DesktopOfflineBanner extends StatelessWidget {
     final when = _lastSyncWhen(
       context,
       controller.snapshot.lastSync,
-      DateTime.now(),
+      clock.now(),
     );
     return Semantics(
       liveRegion: true,
@@ -1039,7 +1039,7 @@ class _DesktopTiles extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = _DesktopLook.of(context);
-    final facts = _TileFacts(controller, DateTime.now());
+    final facts = _TileFacts(controller, clock.now());
     final rows = <List<_TileItem>>[[]];
     var used = 0;
     for (final item in items) {

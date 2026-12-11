@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -32,7 +33,7 @@ void main() {
         attendance: const [],
         announcements: const [],
         notices: const [],
-        lastSync: DateTime.now(),
+        lastSync: clock.now(),
         messagesError: const AppError(
           errorCode: LibrusErrorCode.serverReply,
           detail: 'mailbox unavailable',
@@ -69,7 +70,7 @@ void main() {
       attendance: const [],
       announcements: const [],
       notices: const [],
-      lastSync: DateTime.now(),
+      lastSync: clock.now(),
     );
     final repository = _SlowSyncRepository(data);
     final controller = AppController(repository, updatesEnabled: false);
@@ -120,7 +121,7 @@ void main() {
   testWidgets(
     'renders daily plan, attendance and separate homework and remarks',
     (tester) async {
-      final now = DateTime.now();
+      final now = clock.now();
       final day = DateTime(now.year, now.month, now.day, 8);
       // Never the lesson in progress: its progress bar keeps moving, and the
       // page would not settle while the test runs during the lesson.
@@ -383,15 +384,7 @@ void main() {
   testWidgets('marks the current lesson and shows the time left', (
     tester,
   ) async {
-    final now = DateTime.now();
-    // A lesson cannot span two calendar days. Avoid a false failure if this
-    // wall-clock test happens to run within half an hour of midnight.
-    if (!DateUtils.isSameDay(
-      now.subtract(const Duration(minutes: 15)),
-      now.add(const Duration(minutes: 30)),
-    )) {
-      return;
-    }
+    final now = clock.now();
     final snapshot = AppSnapshot(
       profile: const StudentProfile(
         id: '1',
@@ -445,7 +438,7 @@ void main() {
   testWidgets('Today skips finished lessons and shows the next day', (
     tester,
   ) async {
-    final now = DateTime.now();
+    final now = clock.now();
     final tomorrow = DateTime(now.year, now.month, now.day + 1, 8);
     final snapshot = AppSnapshot(
       profile: const StudentProfile(
@@ -499,7 +492,7 @@ void main() {
   testWidgets('Today loads a future timetable week when this one is over', (
     tester,
   ) async {
-    final now = DateTime.now();
+    final now = clock.now();
     final snapshot = AppSnapshot(
       profile: const StudentProfile(
         id: '1',
@@ -542,7 +535,7 @@ void main() {
   testWidgets('Today looks ahead from an empty week, as over a school break', (
     tester,
   ) async {
-    final now = DateTime.now();
+    final now = clock.now();
     final snapshot = AppSnapshot(
       profile: const StudentProfile(
         id: '1',
@@ -577,12 +570,9 @@ void main() {
   });
 
   testWidgets('marks the break on now even with breaks hidden', (tester) async {
-    final now = DateTime.now();
+    final now = clock.now();
     final beforeStart = now.subtract(const Duration(minutes: 46));
     final afterEnd = now.add(const Duration(minutes: 46));
-    // A school day cannot span two calendar days. Avoid a false failure if
-    // this wall-clock test happens to run within 46 minutes of midnight.
-    if (!DateUtils.isSameDay(beforeStart, afterEnd)) return;
     final snapshot = AppSnapshot(
       profile: const StudentProfile(
         id: '1',
@@ -652,7 +642,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final now = DateTime.now();
+    final now = clock.now();
     final lessonDay = DateTime(now.year, now.month, now.day + 2);
     final start = DateTime(lessonDay.year, lessonDay.month, lessonDay.day, 8);
     final snapshot = AppSnapshot(
@@ -728,7 +718,7 @@ void main() {
   testWidgets('filters grades by term, calculates averages and opens details', (
     tester,
   ) async {
-    final now = DateTime.now();
+    final now = clock.now();
     // The app opens on the term under way, the second from February to
     // August; the other one is a tap away.
     final term = now.month >= 2 && now.month <= 8 ? 2 : 1;

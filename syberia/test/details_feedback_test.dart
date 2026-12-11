@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -61,7 +62,7 @@ Future<(AppController, FakeLibrusWorld, SchoolProfile, SchoolProfile)> _family({
     'app_design_v1': 'classic',
     'app_locale_v1': 'en',
   });
-  final world = FakeLibrusWorld()..syncedAt = DateTime.now;
+  final world = FakeLibrusWorld()..syncedAt = () => clock.now();
   world.changes.addAll(changes);
   final repository = world.repository();
   final found = await repository.signIn(username: familyEmail, password: 'x');
@@ -91,7 +92,7 @@ SchoolMessage _message(String id, String subject, {bool unread = false}) =>
       sender: 'Nauczyciel Testowy',
       subject: subject,
       preview: 'Treść',
-      receivedAt: DateTime.now().subtract(const Duration(hours: 1)),
+      receivedAt: clock.now().subtract(const Duration(hours: 1)),
       unread: unread,
     );
 

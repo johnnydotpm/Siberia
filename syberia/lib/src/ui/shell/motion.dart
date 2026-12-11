@@ -39,7 +39,8 @@ Curve _motionCurve(BuildContext context) =>
 /// Text whose changed part rolls when it changes, as numbers do in iOS: the
 /// old digits slide up and away, the new ones come in from below, and the
 /// rest stays still. "In 17 min" to "In 16 min" rolls only the 7. At rest,
-/// and when the system asks for less motion, it is plain text.
+/// when the system asks for less motion, and when the text takes more than
+/// a line, it is plain text.
 class _RollingText extends StatefulWidget {
   const _RollingText(this.text, {required this.style, super.key});
 
@@ -114,8 +115,49 @@ class _RollingTextState extends State<_RollingText>
     final suffix = now.skip(now.length - end).join();
     final leaving = old.sublist(start, old.length - end).join();
     final coming = now.sublist(start, now.length - end).join();
+    // The roll is a line: where the text wraps, a long countdown with large
+    // text, it would run past its card for the roll and then jump back.
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          _lineWidth(context, [prefix, coming, suffix]) > constraints.maxWidth
+          ? Text(text, style: widget.style)
+          : _rolling(prefix, leaving, coming, suffix, label: text),
+    );
+  }
+
+  /// How wide [pieces] are side by side, each laid out as its own [Text].
+  double _lineWidth(BuildContext context, List<String> pieces) {
+    var style = DefaultTextStyle.of(context).style.merge(widget.style);
+    if (MediaQuery.boldTextOf(context)) {
+      style = style.merge(const TextStyle(fontWeight: FontWeight.bold));
+    }
+    var width = 0.0;
+    for (final piece in pieces) {
+      if (piece.isEmpty) continue;
+      final painter = TextPainter(
+        text: TextSpan(text: piece, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        locale: Localizations.maybeLocaleOf(context),
+        maxLines: 1,
+      )..layout();
+      width += painter.width;
+      painter.dispose();
+    }
+    return width;
+  }
+
+  /// [leaving] slides up and away, [coming] in from below, between the
+  /// [prefix] and [suffix] that stay; [label] is read out.
+  Widget _rolling(
+    String prefix,
+    String leaving,
+    String coming,
+    String suffix, {
+    required String label,
+  }) {
     return Semantics(
-      label: text,
+      label: label,
       child: ExcludeSemantics(
         child: ClipRect(
           child: AnimatedBuilder(

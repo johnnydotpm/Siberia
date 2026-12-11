@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -14,7 +15,7 @@ const _profile = StudentProfile(
 );
 
 AppSnapshot _snapshot({List<AttendanceRecord>? attendance}) {
-  final now = DateTime.now();
+  final now = clock.now();
   final today = DateTime(now.year, now.month, now.day);
   final month = now.month;
   final semester = month >= 2 && month <= 8 ? 2 : 1;

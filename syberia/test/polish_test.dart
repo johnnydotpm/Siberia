@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,8 +13,10 @@ import 'package:syberia/src/state/app_controller.dart';
 import 'package:syberia/src/ui/glass/glass_platform.dart';
 
 import 'support/now_card.dart';
+import 'support/test_clock.dart';
 
-final _now = DateTime.now();
+/// The widget tests' day and time.
+final _now = testNow;
 final _today = DateTime(_now.year, _now.month, _now.day);
 
 /// Monday of next week: every day of it is still to come.
@@ -114,7 +117,7 @@ Future<AppController> _pump(
 
 /// The timetable's heading for [day], with the year once it is another.
 String _title(DateTime day) =>
-    (day.year == DateTime.now().year
+    (day.year == clock.now().year
             ? DateFormat.MMMMEEEEd('en')
             : DateFormat.yMMMMEEEEd('en'))
         .format(day);
@@ -158,10 +161,8 @@ void main() {
     testWidgets('a countdown rolls only the digit that changes', (
       tester,
     ) async {
-      // A lesson in 18 minutes, then 17, which cannot cross midnight.
-      if (_now.hour == 23 && _now.minute >= 30) return;
       DateTime inMinutes(int minutes) =>
-          DateTime.now().add(Duration(minutes: minutes, seconds: -30));
+          clock.now().add(Duration(minutes: minutes, seconds: -30));
       final repository = _Repository(
         _snapshot(lessons: [_lesson('l1', 'Chemia', inMinutes(18))]),
       );
@@ -220,12 +221,10 @@ void main() {
     });
 
     testWidgets('the lesson bar glides to where the lesson is', (tester) async {
-      // A lesson under way, which cannot cross midnight.
-      if (_now.hour < 1 || _now.hour == 23) return;
       Lesson started(int minutesAgo) => _lesson(
         'l1',
         'Chemia',
-        DateTime.now().subtract(Duration(minutes: minutesAgo)),
+        clock.now().subtract(Duration(minutes: minutesAgo)),
       );
       final repository = _Repository(_snapshot(lessons: [started(10)]))
         ..next = _snapshot(lessons: [started(30)]);

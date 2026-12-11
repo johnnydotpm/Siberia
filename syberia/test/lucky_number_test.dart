@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -37,7 +38,7 @@ AppSnapshot _data({
   notices: const [],
   luckyNumbers: numbers,
   providerData: providerData,
-  lastSync: DateTime.now(),
+  lastSync: clock.now(),
 );
 
 class _Repository extends AppRepository {
@@ -166,7 +167,7 @@ void main() {
   testWidgets(
     'only today is shown and the block can be hidden without losing the draw',
     (tester) async {
-      final now = DateTime.now();
+      final now = clock.now();
       final controller = AppController(
         _Repository(
           _data(
@@ -211,7 +212,7 @@ void main() {
   );
 
   testWidgets('unavailable or stale draws do not show a card', (tester) async {
-    final now = DateTime.now();
+    final now = clock.now();
     for (final numbers in <List<LuckyNumber>>[
       [],
       [LuckyNumber(number: 7, day: DateTime(now.year, now.month, now.day - 1))],
@@ -238,9 +239,7 @@ void main() {
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final controller = AppController(
-      _Repository(
-        _data(numbers: [LuckyNumber(number: 7, day: DateTime.now())]),
-      ),
+      _Repository(_data(numbers: [LuckyNumber(number: 7, day: clock.now())])),
       updatesEnabled: false,
     );
     await controller.bootstrap();
@@ -259,12 +258,11 @@ void main() {
   testWidgets('each profile shows its own draw, together and after switching', (
     tester,
   ) async {
-    final world = FakeLibrusWorld()..syncedAt = DateTime.now;
-    world.changes['kid-regular'] = (data) => data.copyWith(
-      luckyNumbers: [LuckyNumber(number: 7, day: DateTime.now())],
-    );
+    final world = FakeLibrusWorld()..syncedAt = () => clock.now();
+    world.changes['kid-regular'] = (data) =>
+        data.copyWith(luckyNumbers: [LuckyNumber(number: 7, day: clock.now())]);
     world.changes['kid-music'] = (data) => data.copyWith(
-      luckyNumbers: [LuckyNumber(number: 12, day: DateTime.now())],
+      luckyNumbers: [LuckyNumber(number: 12, day: clock.now())],
     );
     final repo = world.repository();
     final found = await repo.signIn(username: familyEmail, password: 'x');

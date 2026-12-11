@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:syberia/src/data/app_repository.dart';
 import 'package:syberia/src/data/librus/librus_client.dart';
 import 'package:syberia/src/data/librus/librus_logins.dart';
@@ -56,7 +57,7 @@ AppSnapshot studentSnapshot(
 /// A lesson an hour from now named after the student, so each profile's
 /// widget lessons can be told apart.
 Lesson upcomingLesson(String studentId) {
-  final start = DateTime.now().add(const Duration(hours: 1));
+  final start = clock.now().add(const Duration(hours: 1));
   return Lesson(
     id: 'l-$studentId',
     subject: 'Lekcja $studentId',

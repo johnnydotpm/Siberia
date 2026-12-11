@@ -12,12 +12,11 @@ import 'package:syberia/src/state/app_controller.dart';
 import 'package:syberia/src/ui/glass/glass_platform.dart';
 import 'package:syberia/src/ui/glass/glass_shell.dart';
 
-final _now = DateTime.now();
-final _today = DateTime(_now.year, _now.month, _now.day);
+import 'support/test_clock.dart';
 
-/// Whether the lessons, from an hour before now to two and a half after,
-/// are all today's; the tests that need them skip near midnight.
-final _lessonsToday = _now.hour >= 2 && _now.hour < 21;
+/// The widget tests' day and time.
+final _now = testNow;
+final _today = DateTime(_now.year, _now.month, _now.day);
 
 Lesson _lesson(String id, String subject, int from) => Lesson(
   id: id,
@@ -274,7 +273,6 @@ void main() {
   group('Today on a computer', () {
     testWidgets('the lesson card, the figures and the day end on one line, '
         'and so do the cards of a row', (tester) async {
-      if (!_lessonsToday) return;
       final controller = await _pump(
         tester,
         prefs: {
@@ -406,7 +404,6 @@ void main() {
 
     testWidgets('no connection: a line to say so, the data kept, and a way '
         'to try again', (tester) async {
-      if (!_lessonsToday) return;
       late _Repository repository;
       final controller = await _pump(
         tester,
@@ -428,7 +425,6 @@ void main() {
     });
 
     testWidgets('the first sync shows placeholders', (tester) async {
-      if (!_lessonsToday) return;
       late _Repository repository;
       final controller = await _pump(
         tester,

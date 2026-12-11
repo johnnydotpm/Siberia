@@ -108,7 +108,7 @@ class _ExcuseSheetState extends State<_ExcuseSheet> {
 
   late final List<AttendanceRecord> _all = _absencesToExcuse(
     controller.snapshot,
-    DateTime.now(),
+    clock.now(),
   );
 
   @override
@@ -208,8 +208,8 @@ class _ExcuseSheetState extends State<_ExcuseSheet> {
 
   String get _sentence => planned
       ? plannedSentence(
-          from: range?.start ?? DateTime.now(),
-          to: range?.end ?? range?.start ?? DateTime.now(),
+          from: range?.start ?? clock.now(),
+          to: range?.end ?? range?.start ?? clock.now(),
           word: _word,
           reason: plannedReason,
           other: other.text,
@@ -477,7 +477,8 @@ class _ExcuseSheetState extends State<_ExcuseSheet> {
     );
     var sent = false;
     // Kept as not sure before it goes: if the app stops halfway, the history
-    // says so rather than inviting a second note.
+    // says so rather than inviting a second note. The id takes the device's
+    // time, not [clock]: it stays unique under a test's clock.
     final requestId = '${DateTime.now().microsecondsSinceEpoch}';
     Future<void> record(
       String subject,
@@ -663,7 +664,7 @@ class _ExcuseSheetState extends State<_ExcuseSheet> {
                         '${_shortDate(context, range!.end)}',
             ),
             onPressed: () async {
-              final now = DateTime.now();
+              final now = clock.now();
               final picked = await showDateRangePicker(
                 context: context,
                 firstDate: DateTime(now.year, now.month, now.day),

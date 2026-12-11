@@ -1,3 +1,5 @@
+import 'package:clock/clock.dart';
+
 import '../domain/models.dart';
 
 /// Fictional school data held only in memory for the current demo session.
@@ -38,7 +40,7 @@ class DemoData {
     required this.firstHour,
     required this.lessonsPerDay,
   }) : _studentId = studentId {
-    final time = now ?? DateTime.now();
+    final time = now ?? clock.now();
     final today = DateTime(time.year, time.month, time.day);
     final semester = time.month >= 2 && time.month <= 8 ? 2 : 1;
     final messages = [
@@ -270,7 +272,7 @@ class DemoData {
       sender: '',
       subject: subject.trim(),
       preview: body.trim(),
-      receivedAt: DateTime.now(),
+      receivedAt: clock.now(),
       sent: true,
       recipients: recipients.map((recipient) => recipient.name).toList(),
       recipientRead: false,

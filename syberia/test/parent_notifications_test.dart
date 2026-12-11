@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -84,7 +85,7 @@ void main() {
       'auto_sync_on_open_v1': false,
       'app_locale_v1': 'en',
     });
-    final world = FakeLibrusWorld()..syncedAt = DateTime.now;
+    final world = FakeLibrusWorld()..syncedAt = () => clock.now();
     final repository = world.repository();
     final found = await repository.signIn(username: parentEmail, password: 'x');
     final added = await repository.addProfiles(found.students);
@@ -124,7 +125,7 @@ void main() {
       'app_design_v1': 'classic',
       'app_locale_v1': 'en',
     });
-    final world = FakeLibrusWorld()..syncedAt = DateTime.now;
+    final world = FakeLibrusWorld()..syncedAt = () => clock.now();
     final repository = world.repository();
     final found = await repository.signIn(username: parentEmail, password: 'x');
     final added = await repository.addProfiles(found.students);
@@ -184,7 +185,7 @@ void main() {
       'auto_sync_on_open_v1': false,
       'app_locale_v1': 'en',
     });
-    final world = FakeLibrusWorld()..syncedAt = DateTime.now;
+    final world = FakeLibrusWorld()..syncedAt = () => clock.now();
     final setupRepo = world.repository();
     final found = await setupRepo.signIn(username: parentEmail, password: 'x');
     final added = await setupRepo.addProfiles(found.students);
@@ -214,7 +215,7 @@ void main() {
       'auto_sync_on_open_v1': true,
       'app_locale_v1': 'en',
     });
-    final world = FakeLibrusWorld()..syncedAt = DateTime.now;
+    final world = FakeLibrusWorld()..syncedAt = () => clock.now();
     final repository = world.repository();
     final found = await repository.signIn(username: parentEmail, password: 'x');
     final added = await repository.addProfiles(found.students);

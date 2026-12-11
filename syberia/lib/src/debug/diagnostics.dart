@@ -1,7 +1,11 @@
 import 'dart:collection';
 
+import 'package:clock/clock.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+
+/// The time now, from [clock]: the device's, or the one a test set.
+DateTime _now() => clock.now();
 
 /// A failure the app ran into, with what is private already taken out.
 class DiagnosticError {
@@ -55,7 +59,7 @@ class DiagnosticRequest {
 /// for the debug menu and a report the user can choose to send. Nothing is
 /// written to disk or sent anywhere.
 class Diagnostics {
-  Diagnostics({DateTime Function()? clock}) : clock = clock ?? DateTime.now;
+  Diagnostics({DateTime Function()? clock}) : clock = clock ?? _now;
 
   /// The app's one record.
   static final instance = Diagnostics();

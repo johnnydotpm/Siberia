@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// The homework the student marked as done. Librus has no such mark, so it
@@ -28,7 +29,7 @@ abstract final class HomeworkDoneStore {
     DateTime? now,
     String key = key,
   }) {
-    final oldest = (now ?? DateTime.now()).subtract(keep);
+    final oldest = (now ?? clock.now()).subtract(keep);
     return preferences.setStringList(key, [
       for (final MapEntry(key: id, value: due) in marks.entries)
         if (!due.isBefore(oldest)) '${_day(due)}|$id',

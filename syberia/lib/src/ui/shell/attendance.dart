@@ -12,7 +12,7 @@ class _Attendance extends StatefulWidget {
 class _AttendanceState extends State<_Attendance>
     with SingleTickerProviderStateMixin, _ContentFade {
   _AttendancePeriod period = _AttendancePeriod.year;
-  DateTime month = DateTime(DateTime.now().year, DateTime.now().month);
+  DateTime month = DateTime(clock.now().year, clock.now().month);
   DateTime? selectedDay;
 
   @override
@@ -66,7 +66,7 @@ class _AttendanceState extends State<_Attendance>
           if (controller.canExcuseAbsences &&
               _absencesToExcuse(
                 widget.controller.snapshot,
-                DateTime.now(),
+                clock.now(),
               ).any((record) => widget.controller.excuseSentAt(record) == null))
             Padding(
               padding: const EdgeInsets.only(bottom: _Space.card),

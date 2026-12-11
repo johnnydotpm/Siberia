@@ -31,7 +31,7 @@ class _TileWidgets extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final facts = _TileFacts(controller, DateTime.now());
+    final facts = _TileFacts(controller, clock.now());
     final oneColumn = _glassLargeText(context);
     final places = _tilePlaces(
       items,

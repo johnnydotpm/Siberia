@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:clock/clock.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
@@ -420,7 +421,7 @@ void main() {
     );
     final scoped = await service.invoke(profiles.first, 'grades', {
       'pupilId': '2',
-      'now': DateTime.now().toIso8601String(),
+      'now': clock.now().toIso8601String(),
     });
     expect(((scoped.data as Map)['items'] as List).single['value'], '5');
     final count = school.requests.length;

@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -292,7 +293,7 @@ void main() {
         'auto_sync_on_open_v1': autoSync,
         'app_design_v1': 'classic',
       });
-      final world = FakeLibrusWorld()..syncedAt = syncedAt ?? DateTime.now;
+      final world = FakeLibrusWorld()..syncedAt = syncedAt ?? () => clock.now();
       final repository = world.repository();
       final found = await repository.signIn(
         username: familyEmail,
@@ -359,7 +360,7 @@ void main() {
         'on, and news of one not open puts a dot on it', () async {
       // The saved data is an hour old, so the check fetches again.
       final (controller, repository, world, presenter) = await twoProfiles(
-        syncedAt: () => DateTime.now().subtract(const Duration(hours: 1)),
+        syncedAt: () => clock.now().subtract(const Duration(hours: 1)),
         autoSync: true,
       );
       final regular = byLogin(controller, 'kid-regular');
@@ -443,11 +444,11 @@ void main() {
     test('refreshProfiles picks up a fresher snapshot written by background '
         'sync', () async {
       final (controller, repository, world, presenter) = await twoProfiles(
-        syncedAt: () => DateTime.now().subtract(const Duration(hours: 1)),
+        syncedAt: () => clock.now().subtract(const Duration(hours: 1)),
         autoSync: true,
       );
       final beforeSync = controller.snapshot.lastSync;
-      world.syncedAt = DateTime.now;
+      world.syncedAt = () => clock.now();
       final background = world.repository();
       await checkProfilesInBackground(
         background,
@@ -462,10 +463,10 @@ void main() {
         'updated language and name', () async {
       final (controller, repository, _, presenter) = await twoProfiles();
       final regular = byLogin(controller, 'kid-regular');
-      final soon = DateTime.now().add(const Duration(days: 2));
+      final soon = clock.now().add(const Duration(days: 2));
       final withTest = (await repository.loadProfileSnapshot(regular.id))
           .copyWith(
-            lastSync: DateTime.now().add(const Duration(minutes: 1)),
+            lastSync: clock.now().add(const Duration(minutes: 1)),
             events: [
               SchoolEvent(
                 id: 'exam-1',

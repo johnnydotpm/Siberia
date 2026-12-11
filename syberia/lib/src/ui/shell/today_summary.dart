@@ -9,7 +9,7 @@ class _RecentGrades extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final now = DateTime.now();
+    final now = clock.now();
     // One width for all, growing with the text so long words stay whole.
     final width = MediaQuery.textScalerOf(context).scale(84).clamp(84.0, 120.0);
     return Card(

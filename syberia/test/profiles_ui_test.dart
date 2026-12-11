@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,7 +28,7 @@ Future<(AppController, AppRepository, FakeLibrusWorld)> _twoProfiles({
     'auto_sync_on_open_v1': autoSync,
     'app_design_v1': 'classic',
   });
-  final world = FakeLibrusWorld()..syncedAt = syncedAt ?? DateTime.now;
+  final world = FakeLibrusWorld()..syncedAt = syncedAt ?? () => clock.now();
   final repository = world.repository();
   final found = await repository.signIn(username: familyEmail, password: 'x');
   final added = await repository.addProfiles(
@@ -98,14 +99,14 @@ void main() {
 
   test('switching to data older than 20 minutes syncs it when automatic '
       'sync is on', () async {
-    var stamp = DateTime.now().subtract(const Duration(hours: 1));
+    var stamp = clock.now().subtract(const Duration(hours: 1));
     final (controller, _, world) = await _twoProfiles(
       autoSync: true,
       syncedAt: () => stamp,
     );
     final regular = _profile(controller, 'kid-regular');
     final music = _profile(controller, 'kid-music');
-    stamp = DateTime.now();
+    stamp = clock.now();
 
     await controller.switchProfile(music.id);
     await _settle(controller);

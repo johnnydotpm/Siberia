@@ -1,10 +1,14 @@
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../domain/librus_error.dart';
 import '../../domain/stable_hash.dart';
+
+/// The time now, from [clock]: the device's, or the one a test set.
+DateTime _now() => clock.now();
 
 /// A Librus login kept on the phone: the address and password of the Librus
 /// account, and the portal's tokens. The password lets the app log in again
@@ -66,7 +70,7 @@ class LibrusLogins {
     FlutterSecureStorage? secureStorage,
     DateTime Function()? clock,
   }) : _storage = secureStorage ?? const FlutterSecureStorage(),
-       _clock = clock ?? DateTime.now;
+       _clock = clock ?? _now;
 
   static const storageKey = 'syberia_portal_accounts_v2';
 

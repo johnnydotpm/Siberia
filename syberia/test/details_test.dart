@@ -7,7 +7,10 @@ import 'package:syberia/src/data/app_repository.dart';
 import 'package:syberia/src/domain/models.dart';
 import 'package:syberia/src/state/app_controller.dart';
 
-final _now = DateTime.now();
+import 'support/test_clock.dart';
+
+/// The widget tests' day and time.
+final _now = testNow;
 final _today = DateTime(_now.year, _now.month, _now.day);
 
 AppSnapshot _snapshot({
@@ -81,8 +84,6 @@ void main() {
   testWidgets('"First lesson" stays on one line beside the time', (
     tester,
   ) async {
-    // A lesson in 17 minutes, which cannot cross midnight.
-    if (_now.hour >= 23) return;
     final start = _now.add(const Duration(minutes: 17));
     await _pump(
       tester,

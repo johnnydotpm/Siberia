@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -66,11 +67,11 @@ AppSnapshot _snapshot(
   attendance: const [],
   announcements: const [],
   notices: const [],
-  lastSync: DateTime.now(),
+  lastSync: clock.now(),
 );
 
 DateTime _tomorrowAt(int hour, [int minute = 0]) {
-  final now = DateTime.now();
+  final now = clock.now();
   return DateTime(now.year, now.month, now.day + 1, hour, minute);
 }
 
@@ -239,7 +240,7 @@ void main() {
 
   testWidgets('today the lessons already over step back; the one on now and '
       'those to come do not', (tester) async {
-    final now = DateTime.now();
+    final now = clock.now();
     final first = now.subtract(const Duration(minutes: 70));
     final last = now.add(const Duration(minutes: 90));
     // A school day stays within one calendar day.
@@ -260,7 +261,7 @@ void main() {
   });
 
   testWidgets('a day gone by is not drawn faded', (tester) async {
-    final now = DateTime.now();
+    final now = clock.now();
     final yesterday = DateTime(now.year, now.month, now.day - 1, 8);
     final controller = AppController(
       _Repository(

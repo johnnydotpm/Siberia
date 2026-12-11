@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:syberia/src/domain/models.dart';
@@ -84,7 +85,7 @@ void main() {
   test('test reminders follow the settings and the account', () async {
     final presenter = _Presenter();
     final service = SchoolNotificationService(presenter);
-    final now = DateTime.now();
+    final now = clock.now();
     final inThreeDays = DateTime(now.year, now.month, now.day + 3);
     final snapshot = _snapshot(events: [_test('t1', inThreeDays)]);
 

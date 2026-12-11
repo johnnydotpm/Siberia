@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -60,7 +61,7 @@ Future<AppController> _settings(WidgetTester tester) async {
         attendance: const [],
         announcements: const [],
         notices: const [],
-        lastSync: DateTime.now(),
+        lastSync: clock.now(),
       ),
     ),
     updatesEnabled: false,

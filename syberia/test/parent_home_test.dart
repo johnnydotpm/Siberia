@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -8,7 +9,7 @@ import 'package:syberia/src/state/app_controller.dart';
 import 'support/profile_fakes.dart';
 
 DateTime _day(int daysAgo, [int hour = 0]) {
-  final now = DateTime.now();
+  final now = clock.now();
   return DateTime(now.year, now.month, now.day - daysAgo, hour);
 }
 
@@ -27,7 +28,7 @@ AttendanceRecord _absence(String id, int daysAgo, int lesson) =>
 /// ago and one a month ago, a note, a parents' meeting, homework and a
 /// lesson on now followed by another.
 AppSnapshot _childData(AppSnapshot data) {
-  final now = DateTime.now();
+  final now = clock.now();
   Lesson lesson(String id, DateTime start) => Lesson(
     id: id,
     subject: 'Matematyka',
@@ -90,7 +91,7 @@ Future<AppController> _app({required bool parent}) async {
     'app_design_v1': 'classic',
     'app_locale_v1': 'en',
   });
-  final world = FakeLibrusWorld()..syncedAt = DateTime.now;
+  final world = FakeLibrusWorld()..syncedAt = () => clock.now();
   world.changes['child-parent'] = _childData;
   world.changes['child-u'] = _childData;
   final repository = world.repository();

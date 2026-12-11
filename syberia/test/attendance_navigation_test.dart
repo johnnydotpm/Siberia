@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
@@ -32,7 +33,7 @@ Future<AppController> _pump(
   tester.view.physicalSize = const Size(800, 2400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final now = DateTime.now();
+  final now = clock.now();
   final day = DateTime(now.year, now.month, now.day);
   final controller = AppController(
     _Repository(
@@ -226,7 +227,7 @@ void main() {
     controller.selectTab(6);
     await tester.pumpAndSettle();
 
-    final month = DateFormat.yMMMM('ru').format(DateTime.now());
+    final month = DateFormat.yMMMM('ru').format(clock.now());
     expect(
       find.text('${month[0].toUpperCase()}${month.substring(1)}'),
       findsOneWidget,
@@ -250,7 +251,7 @@ void main() {
   });
 
   testWidgets('the legends fit a narrow phone with large text', (tester) async {
-    final now = DateTime.now();
+    final now = clock.now();
     final day = DateTime(now.year, now.month, now.day);
     final controller = await _pump(
       tester,
@@ -276,7 +277,7 @@ void main() {
   testWidgets('a day with absences and a late lesson is partly absent', (
     tester,
   ) async {
-    final now = DateTime.now();
+    final now = clock.now();
     final day = DateTime(now.year, now.month, now.day);
     final controller = await _pump(
       tester,
@@ -305,7 +306,7 @@ void main() {
   testWidgets(
     'flat chart has visible proportional segments in AMOLED and an empty term stays valid',
     (tester) async {
-      final date = DateTime.now();
+      final date = clock.now();
       const counts = [129, 64, 17, 11];
       const kinds = [
         AttendanceKind.present,

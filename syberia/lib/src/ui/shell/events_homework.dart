@@ -9,7 +9,7 @@ class _Events extends StatefulWidget {
 
 class _EventsState extends State<_Events>
     with SingleTickerProviderStateMixin, _ContentFade {
-  DateTime selected = DateTime.now();
+  DateTime selected = clock.now();
   late DateTime month = DateTime(selected.year, selected.month);
 
   @override
@@ -18,7 +18,7 @@ class _EventsState extends State<_Events>
     final selectedEvents = events.where(
       (item) => _sameDay(item.date, selected),
     );
-    final today = DateTime.now();
+    final today = clock.now();
     final start = DateTime(today.year, today.month, today.day);
     final day = DateTime(selected.year, selected.month, selected.day);
     // What comes after the chosen day, so neither it nor today's entries
@@ -151,7 +151,7 @@ class _HomeworkState extends State<_Homework> {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
+    final now = clock.now();
     final today = DateTime(now.year, now.month, now.day);
     final all = widget.controller.snapshot.events
         .where((item) => item.kind == EventKind.homework)
@@ -453,7 +453,7 @@ class _EventTile extends StatelessWidget {
   final SchoolEvent item;
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
+    final now = clock.now();
     if (item.kind == EventKind.homework) return _HomeworkCard(item, now: now);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -929,7 +929,7 @@ void _showHomeworkDetails(BuildContext context, SchoolEvent item) {
   );
   final locale = Localizations.localeOf(context).toLanguageTag();
   final due = _capitalize(
-    (item.date.year == DateTime.now().year
+    (item.date.year == clock.now().year
             ? DateFormat.MMMMEEEEd(locale)
             : DateFormat.yMMMMEEEEd(locale))
         .format(item.date),

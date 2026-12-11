@@ -1,6 +1,8 @@
 import 'dart:async';
+
 import 'dart:ui' show PlatformDispatcher;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 
@@ -226,6 +228,7 @@ class AppController extends ChangeNotifier {
     if (!_sendingAbsences.add(profileId)) {
       throw StateError('Sending in progress');
     }
+    // The device's time, not [clock]: an id stays unique under a test's clock.
     final requestId = '$profileId-${DateTime.now().microsecondsSinceEpoch}';
     try {
       final data = await _repository.loadProfileSnapshot(profileId);
@@ -242,7 +245,7 @@ class AppController extends ChangeNotifier {
           !profiles.any((item) => item.id == profileId)) {
         throw StateError('Recipient or profile no longer available');
       }
-      final at = DateTime.now();
+      final at = clock.now();
       AbsenceRequest entry(AbsenceRequestState state, String messageId) =>
           AbsenceRequest(
             id: requestId,
@@ -527,7 +530,7 @@ class AppController extends ChangeNotifier {
         _todayNews ??
         await _repository.todayNews(key) ??
         TodayNews(since: before.lastSync);
-    final next = kept.add(before, after, DateTime.now());
+    final next = kept.add(before, after, clock.now());
     _todayNews = next;
     if (!identical(next, kept)) await _repository.saveTodayNews(key, next);
   }
@@ -536,7 +539,7 @@ class AppController extends ChangeNotifier {
   Future<void> markTodayNewsSeen() async {
     final key = _todayNewsKey;
     if (key == null) return;
-    final now = DateTime.now();
+    final now = clock.now();
     _todayNews = (_todayNews ?? TodayNews(since: now)).seen(now);
     notifyListeners();
     await _repository.saveTodayNews(key, _todayNews!);
@@ -739,7 +742,7 @@ class AppController extends ChangeNotifier {
     final l10n = AppLocalizations(
       _locale ?? PlatformDispatcher.instance.locale,
     );
-    final now = DateTime.now();
+    final now = clock.now();
     final open = activeProfile;
     if (open == null || _profiles.length < 2) {
       await widget.update(
@@ -856,7 +859,7 @@ class AppController extends ChangeNotifier {
     notifyListeners();
     _updateHomeWidget();
     if (!isDemo) await _repository.saveTogether(true);
-    final age = DateTime.now().difference(snapshot.lastSync);
+    final age = clock.now().difference(snapshot.lastSync);
     if (_autoSyncOnOpen && age >= switchSyncAfter) unawaited(sync());
   }
 
@@ -1335,7 +1338,7 @@ class AppController extends ChangeNotifier {
     final loadedAt = _sentMessagesLoadedAt;
     if (!force &&
         loadedAt != null &&
-        DateTime.now().difference(loadedAt) < sentMessagesPause) {
+        clock.now().difference(loadedAt) < sentMessagesPause) {
       return;
     }
     final profileId = snapshot.profile.id;
@@ -1350,14 +1353,14 @@ class AppController extends ChangeNotifier {
           _changePart(id, (data) => data.copyWith(sentMessages: sent));
         }
         if (snapshot.profile.id == profileId) {
-          _sentMessagesLoadedAt = DateTime.now();
+          _sentMessagesLoadedAt = clock.now();
         }
         return;
       }
       final sent = await _repository.fetchSentMessages();
       if (snapshot.profile.id == profileId) {
         _snapshot = snapshot.copyWith(sentMessages: sent);
-        _sentMessagesLoadedAt = DateTime.now();
+        _sentMessagesLoadedAt = clock.now();
       }
     } on Object catch (error, stack) {
       if (snapshot.profile.id == profileId) {
@@ -1768,7 +1771,7 @@ class AppController extends ChangeNotifier {
     }
     final target = profileId ?? activeProfile?.id;
     if (ids.isEmpty && target != null) ids[target] = [];
-    final at = DateTime.now();
+    final at = clock.now();
     for (final MapEntry(key: id, value: recordIds) in ids.entries) {
       await _repository.recordAbsenceRequest(
         AbsenceRequest(
@@ -2009,7 +2012,7 @@ class AppController extends ChangeNotifier {
     notifyListeners();
     _updateHomeWidget();
     unawaited(_updateReminders());
-    final age = DateTime.now().difference(snapshot.lastSync);
+    final age = clock.now().difference(snapshot.lastSync);
     if (_autoSyncOnOpen && age >= switchSyncAfter) unawaited(sync());
   }
 

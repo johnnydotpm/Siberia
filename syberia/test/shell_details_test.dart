@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
@@ -16,7 +17,7 @@ Future<AppController> _app(String design, List<Lesson> lessons) async {
     'app_design_v1': design,
     'app_locale_v1': 'en',
   });
-  final world = FakeLibrusWorld()..syncedAt = DateTime.now;
+  final world = FakeLibrusWorld()..syncedAt = () => clock.now();
   world.changes['kid-regular'] = (data) => data.copyWith(lessons: lessons);
   final repository = world.repository();
   final found = await repository.signIn(username: familyEmail, password: 'x');
@@ -42,7 +43,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('a free day picked in the strip opens as it is', (tester) async {
-    final today = _dayOf(DateTime.now());
+    final today = _dayOf(clock.now());
     // Next week, with lessons on Monday and Friday only.
     final monday = today.add(Duration(days: 8 - today.weekday));
     final wednesday = monday.add(const Duration(days: 2));
@@ -77,9 +78,7 @@ void main() {
   });
 
   testWidgets('a page out of sight draws no frames', (tester) async {
-    final now = DateTime.now();
-    // A lesson under way, which cannot cross midnight.
-    if (now.hour < 1 || now.hour == 23) return;
+    final now = clock.now();
     // A lesson under way: its wave moves on Today.
     final controller = await _app('expressive', [
       _lesson('now', now.subtract(const Duration(minutes: 10))),

@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -18,7 +19,7 @@ _parentLogin() async {
     'app_design_v1': 'classic',
     'app_locale_v1': 'en',
   });
-  final world = FakeLibrusWorld()..syncedAt = DateTime.now;
+  final world = FakeLibrusWorld()..syncedAt = () => clock.now();
   final repository = world.repository();
   final found = await repository.signIn(username: parentEmail, password: 'x');
   final added = await repository.addProfiles(found.students);

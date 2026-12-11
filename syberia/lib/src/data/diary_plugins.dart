@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -97,6 +98,8 @@ class DiaryPlugins {
     final root = await _directory();
     await root.create(recursive: true);
     final file = File('${root.path}/$owner.lock');
+    // The device's time, not [clock]: the lock is weighed against the file's
+    // own timestamp.
     final token = '${pid}_${DateTime.now().microsecondsSinceEpoch}';
     final until = DateTime.now().add(const Duration(seconds: 50));
     while (true) {
@@ -356,7 +359,7 @@ class DiaryPlugins {
     return {
       'dateFrom': day(from),
       'dateTo': day(from.add(const Duration(days: 6))),
-      'now': DateTime.now().toIso8601String(),
+      'now': clock.now().toIso8601String(),
     };
   }
 
@@ -400,7 +403,7 @@ class DiaryPlugins {
       try {
         modules[name] = name == 'messages'
             ? await _mailbox(profile, 'inbox')
-            : (await invoke(profile, name, _range(DateTime.now()))).data;
+            : (await invoke(profile, name, _range(clock.now()))).data;
       } on PluginException catch (error) {
         if (name == 'luckyNumbers' && error.code == 'unsupported_operation') {
           skippedOptional.add(name);
@@ -466,7 +469,7 @@ class DiaryPlugins {
     cached['providerData'] = providerData;
     cached['moduleErrors'] = issues;
     if (applied > 0) {
-      cached['lastSync'] = DateTime.now().toUtc().toIso8601String();
+      cached['lastSync'] = clock.now().toUtc().toIso8601String();
     }
     return SnapshotCache.decode(jsonEncode(cached)) ?? previous;
   }

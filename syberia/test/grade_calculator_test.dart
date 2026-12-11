@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -8,7 +9,7 @@ import 'package:syberia/src/domain/models.dart';
 import 'package:syberia/src/state/app_controller.dart';
 
 int _semester() {
-  final month = DateTime.now().month;
+  final month = clock.now().month;
   return month >= 2 && month <= 8 ? 2 : 1;
 }
 
@@ -17,7 +18,7 @@ Grade _grade(String value, {double weight = 1, String id = ''}) => Grade(
   subject: 'Math',
   value: value,
   description: '',
-  date: DateTime.now().subtract(const Duration(days: 30)),
+  date: clock.now().subtract(const Duration(days: 30)),
   weight: weight,
   semester: _semester(),
   category: 'Test',
@@ -144,7 +145,7 @@ void main() {
           attendance: const [],
           announcements: const [],
           notices: const [],
-          lastSync: DateTime.now(),
+          lastSync: clock.now(),
         ),
       ),
       updatesEnabled: false,
@@ -245,7 +246,7 @@ void main() {
             attendance: const [],
             announcements: const [],
             notices: const [],
-            lastSync: DateTime.now(),
+            lastSync: clock.now(),
           ),
         ),
         updatesEnabled: false,

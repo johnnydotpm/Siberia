@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
@@ -26,7 +27,7 @@ SchoolMessage _received(String id) => SchoolMessage(
   sender: 'Teacher Alpha',
   subject: 'Received $id',
   preview: '',
-  receivedAt: DateTime.now().subtract(const Duration(hours: 1)),
+  receivedAt: clock.now().subtract(const Duration(hours: 1)),
   unread: id == 'r1',
 );
 
@@ -40,7 +41,7 @@ SchoolMessage _sent(
   sender: '',
   subject: 'Sent $id',
   preview: '',
-  receivedAt: DateTime.now().subtract(ago),
+  receivedAt: clock.now().subtract(ago),
   sent: true,
   recipients: recipients,
   recipientRead: read,
@@ -60,7 +61,7 @@ AppSnapshot _snapshot({
   attendance: const [],
   announcements: const [],
   notices: const [],
-  lastSync: DateTime.now(),
+  lastSync: clock.now(),
 );
 
 /// [snapshot] saved as the signed-in account's. The background check only
@@ -143,9 +144,8 @@ void main() {
     test('the background check keeps it too', () async {
       // Synced long enough ago for the background check to run.
       _saved(
-        _snapshot(
-          sent: [_sent('s1')],
-        ).copyWith(lastSync: DateTime.now().subtract(const Duration(hours: 1))),
+        _snapshot(sent: [_sent('s1')])
+            .copyWith(lastSync: clock.now().subtract(const Duration(hours: 1))),
         autoSync: true,
       );
       final live = await AppRepository(
@@ -335,7 +335,7 @@ void main() {
 
     testWidgets('an opened sent message lists its recipients', (tester) async {
       final message = _sent('s1');
-      final now = DateTime.now();
+      final now = clock.now();
       final readAt = DateTime(now.year, now.month, now.day, 7, 40);
       // The day in words, in a sentence, with its short date and the time.
       String stamp(DateTime value) => [

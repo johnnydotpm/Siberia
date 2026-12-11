@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -124,7 +125,7 @@ void main() {
         'app_locale_v1': 'en',
       });
       final world = FakeLibrusWorld()
-        ..syncedAt = DateTime.now
+        ..syncedAt = (() => clock.now())
         ..messageBody =
             'Plan: plan (https://example.pl/a?x=1&y=2), pytania: '
             'sekretariat@example.pl'
@@ -135,7 +136,7 @@ void main() {
               sender: 'Nauczyciel Testowy',
               subject: 'Plan lekcji',
               preview: 'Plan',
-              receivedAt: DateTime.now().subtract(const Duration(hours: 1)),
+              receivedAt: clock.now().subtract(const Duration(hours: 1)),
             ),
           ],
         );

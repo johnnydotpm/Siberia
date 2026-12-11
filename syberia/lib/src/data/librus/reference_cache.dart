@@ -130,7 +130,8 @@ class LibrusReferenceCache {
     try {
       await file.parent.create(recursive: true);
       // A whole file or none: the app and the background check may write
-      // at the same time.
+      // at the same time. The name takes the device's time, not [clock]: it
+      // only has to be unique.
       final temporary = File(
         '${file.path}.${DateTime.now().microsecondsSinceEpoch}_'
         '${Random().nextInt(1 << 30)}.tmp',

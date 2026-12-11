@@ -1,6 +1,7 @@
 import 'dart:collection';
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -14,6 +15,9 @@ import '../../domain/diary_part.dart';
 import '../../domain/stable_hash.dart';
 import 'librus_logins.dart';
 import 'reference_cache.dart';
+
+/// The time now, from [clock]: the device's, or the one a test set.
+DateTime _now() => clock.now();
 
 /// Compatibility name retained for existing callers.
 typedef LibrusPart = DiaryPart;
@@ -33,7 +37,7 @@ class LibrusClient {
     this._account,
     this._synergiaLogin,
   }) : _dio = dio ?? Dio(_timeouts()),
-       _clock = clock ?? DateTime.now,
+       _clock = clock ?? _now,
        _referenceCache = referenceCache ?? LibrusReferenceCache(),
        _logins =
            logins ?? LibrusLogins(secureStorage: secureStorage, clock: clock) {
@@ -438,7 +442,7 @@ class LibrusClient {
   Future<AppSnapshot> fetchSnapshot({Set<LibrusPart>? parts}) async {
     final wanted = parts ?? LibrusPart.values.toSet();
     await _prepareFreshSession();
-    final week = _dateOnly(librusSyncWeekStart(DateTime.now()));
+    final week = _dateOnly(librusSyncWeekStart(clock.now()));
     Future<Map<String, dynamic>> data(
       LibrusPart part,
       String endpoint, {
@@ -479,6 +483,7 @@ class LibrusClient {
       data: fetched,
       inbox: inbox is Map<String, dynamic> ? inbox : null,
       login: _session!.synergiaLogin,
+      now: clock.now(),
     );
     // Turning the responses into the app's data runs off the UI isolate, so
     // a sync never makes scrolling stutter.
@@ -531,7 +536,7 @@ class LibrusClient {
       announcements: parsed.announcements,
       notices: parsed.notices,
       freeDays: parsed.freeDays,
-      lastSync: DateTime.now(),
+      lastSync: clock.now(),
     );
   }
 
@@ -1294,7 +1299,7 @@ class LibrusClient {
                 ),
             subject: _jsonText(item['Subject']),
             preview: _plainText(_jsonText(item['Body'])),
-            receivedAt: _flexDate(item['SendDate']) ?? DateTime.now(),
+            receivedAt: _flexDate(item['SendDate']) ?? clock.now(),
             unread:
                 item['IsNew'] == true ||
                 (readDates.isNotEmpty && (readValue == 0 || readValue == '0')),
@@ -1351,7 +1356,7 @@ class LibrusClient {
             ),
             subject: _xmlText(item, 'topic'),
             preview: '',
-            receivedAt: _flexDate(_xmlText(item, 'sendDate')) ?? DateTime.now(),
+            receivedAt: _flexDate(_xmlText(item, 'sendDate')) ?? clock.now(),
             unread:
                 _xmlText(item, 'readDate').isEmpty ||
                 _xmlText(item, 'readDate') == '0',
@@ -1383,7 +1388,7 @@ class LibrusClient {
             sender: '',
             subject: _xmlText(item, 'topic'),
             preview: '',
-            receivedAt: _flexDate(_xmlText(item, 'sendDate')) ?? DateTime.now(),
+            receivedAt: _flexDate(_xmlText(item, 'sendDate')) ?? clock.now(),
             hasAttachments: _xmlText(item, 'isAnyFileAttached') == '1',
             sent: true,
             recipients: [
@@ -1457,7 +1462,7 @@ class LibrusClient {
           sender: '',
           subject: cells[3].text.trim(),
           preview: '',
-          receivedAt: _flexDate(cells[4].text.trim()) ?? DateTime.now(),
+          receivedAt: _flexDate(cells[4].text.trim()) ?? clock.now(),
           hasAttachments: cells[1].querySelector('img') != null,
           sent: true,
           recipients: [if (recipient.isNotEmpty) recipient],
@@ -1519,7 +1524,7 @@ class LibrusClient {
           sender: cells[2].text.split('(').first.trim(),
           subject: cells[3].text.trim(),
           preview: '',
-          receivedAt: _flexDate(cells[4].text.trim()) ?? DateTime.now(),
+          receivedAt: _flexDate(cells[4].text.trim()) ?? clock.now(),
           unread: cells[2].attributes['style']?.trim().isNotEmpty == true,
           hasAttachments: cells[1].querySelector('img') != null,
         ),
@@ -1794,7 +1799,7 @@ class LibrusClient {
             subject: subjects[_referenceId(item['Subject'])] ?? 'Przedmiot',
             value: item['Grade']?.toString().trim() ?? '',
             description: _gradeDescription(item, comments),
-            date: _parseDate(item['AddDate']) ?? DateTime.now(),
+            date: _parseDate(item['AddDate']) ?? clock.now(),
             weight: category?.weight ?? 0,
             semester:
                 _integer(semester) ?? _integer(_map(semester)?['Number']) ?? 1,
@@ -1848,7 +1853,7 @@ class LibrusClient {
               ? item['Content'].toString().trim()
               : 'Wydarzenie',
           subject: subjects[_referenceId(item['Subject'])] ?? 'Librus',
-          date: _parseDate(item['Date']) ?? DateTime.now(),
+          date: _parseDate(item['Date']) ?? clock.now(),
           kind: EventKind.exam,
           typeLabel:
               eventTypes[_referenceId(item['Category'])] ??
@@ -1882,7 +1887,7 @@ class LibrusClient {
               ? topic
               : (text.isNotEmpty ? text : 'Zadanie domowe'),
           subject: subjects[subjectId] ?? '',
-          date: _parseDate(item['DueDate']) ?? DateTime.now(),
+          date: _parseDate(item['DueDate']) ?? clock.now(),
           kind: EventKind.homework,
           typeLabel: 'Zadanie domowe',
           description: text,
@@ -1924,7 +1929,7 @@ class LibrusClient {
                 };
             return AttendanceRecord(
               id: item['Id']?.toString() ?? item.hashCode.toString(),
-              date: _parseDate(item['Date']) ?? DateTime.now(),
+              date: _parseDate(item['Date']) ?? clock.now(),
               lessonNumber: _integer(item['LessonNo']) ?? 0,
               subject: embeddedSubject ?? subjects[subjectId] ?? '',
               type:
@@ -1979,7 +1984,7 @@ class LibrusClient {
               createdAt:
                   _parseDate(item['CreationDate']) ??
                   _parseDate(item['StartDate']) ??
-                  DateTime.now(),
+                  clock.now(),
               validUntil: _parseDate(item['EndDate']),
               read: item['WasRead'] == true,
             ),
@@ -2000,7 +2005,7 @@ class LibrusClient {
               text: item['Text']?.toString() ?? '',
               category: categories[_referenceId(item['Category'])] ?? '',
               teacher: people[_referenceId(item['Teacher'])] ?? '',
-              date: _parseDate(item['Date']) ?? DateTime.now(),
+              date: _parseDate(item['Date']) ?? clock.now(),
               tone: switch (positive) {
                 0 => NoticeTone.negative,
                 1 => NoticeTone.positive,
@@ -2161,6 +2166,7 @@ typedef _SnapshotInput = ({
   List<Map<String, dynamic>> data,
   Map<String, dynamic>? inbox,
   String? login,
+  DateTime now,
 });
 
 class _ParsedSnapshot {
@@ -2295,7 +2301,7 @@ _ParsedSnapshot _parseSnapshot(_SnapshotInput input) {
         'Name',
       ),
       people: people,
-      today: DateTime.now(),
+      today: input.now,
       ownClass: _referenceId(me?['Class']),
     ),
     apiMessages: inbox == null

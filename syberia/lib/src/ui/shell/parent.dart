@@ -248,7 +248,7 @@ class _AbsenceSheetState extends State<_AbsenceSheet> {
     final attendance = data?.attendance ?? const <AttendanceRecord>[];
     if (request.planned) {
       final last = request.days.isEmpty ? null : request.days.last;
-      final today = DateTime.now();
+      final today = clock.now();
       final over =
           last != null &&
           DateTime(last.year, last.month, last.day + 1).isBefore(today);
@@ -555,7 +555,7 @@ class _AbsenceSheetState extends State<_AbsenceSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
+    final now = clock.now();
     final months = <DateTime, List<AbsenceRequest>>{};
     for (final request in [...history]..sort((a, b) => b.at.compareTo(a.at))) {
       final day = request.days.isEmpty ? request.at : request.days.first;

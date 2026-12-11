@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,7 +18,7 @@ import 'support/profile_fakes.dart';
 /// Homework due tomorrow: marks for work long past are dropped on saving,
 /// so a fixed date would stop being kept once it is two months old.
 DateTime _dueTomorrow() {
-  final now = DateTime.now();
+  final now = clock.now();
   return DateTime(now.year, now.month, now.day + 1);
 }
 

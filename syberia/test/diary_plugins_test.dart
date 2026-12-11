@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
@@ -83,7 +84,7 @@ class SchoolPlugins extends DiaryPlugins {
       attendance: const [],
       announcements: const [],
       notices: const [],
-      lastSync: DateTime.now(),
+      lastSync: clock.now(),
       moduleErrors: const {'notices': 'module_unavailable'},
       providerData: const {
         'grades': {'period': '2026/27'},

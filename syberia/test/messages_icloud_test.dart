@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -61,7 +62,7 @@ SchoolMessage _message(String id, {bool unread = false, int daysAgo = 0}) =>
       sender: 'Teacher $id',
       subject: 'Subject $id',
       preview: 'Preview of $id',
-      receivedAt: DateTime.now().subtract(Duration(days: daysAgo, minutes: 5)),
+      receivedAt: clock.now().subtract(Duration(days: daysAgo, minutes: 5)),
       unread: unread,
     );
 
@@ -85,7 +86,7 @@ AppSnapshot _snapshot({int count = 3}) => AppSnapshot(
       sender: 'Me',
       subject: 'Sent subject',
       preview: 'Sent preview',
-      receivedAt: DateTime.now().subtract(const Duration(hours: 1)),
+      receivedAt: clock.now().subtract(const Duration(hours: 1)),
       sent: true,
       recipients: const ['Teacher m0'],
       recipientRead: true,
@@ -94,7 +95,7 @@ AppSnapshot _snapshot({int count = 3}) => AppSnapshot(
   attendance: const [],
   announcements: const [],
   notices: const [],
-  lastSync: DateTime.now(),
+  lastSync: clock.now(),
 );
 
 Future<(AppController, _Repository)> _open(

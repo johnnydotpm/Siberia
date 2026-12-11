@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -71,7 +72,7 @@ Future<void> frames(WidgetTester tester) async {
 class _Repository extends AppRepository {
   @override
   Future<AppSnapshot> load() async {
-    final now = DateTime.now();
+    final now = clock.now();
     final base = studentSnapshot('s1', 'a');
     Lesson lesson(String id, String subject, int start, int number) => Lesson(
       id: id,

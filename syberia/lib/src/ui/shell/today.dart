@@ -27,7 +27,7 @@ class _TodayState extends State<_Today> {
   bool _lookingAhead = false;
   bool _waitingForSync = false;
   DateTime? _lastLookAheadDay;
-  DateTime _day = _dateOf(DateTime.now());
+  DateTime _day = _dateOf(clock.now());
 
   static DateTime _dateOf(DateTime time) =>
       DateTime(time.year, time.month, time.day);
@@ -40,7 +40,7 @@ class _TodayState extends State<_Today> {
     // own minute clock, so the rest of the page is not redrawn meanwhile.
     _clock = Timer.periodic(const Duration(seconds: 30), (_) {
       if (!mounted) return;
-      final day = _dateOf(DateTime.now());
+      final day = _dateOf(clock.now());
       if (day != _day) setState(() => _day = day);
       _loadNextWeekIfNeeded();
     });
@@ -65,7 +65,7 @@ class _TodayState extends State<_Today> {
   }
 
   Future<void> _loadNextWeekIfNeeded() async {
-    final now = DateTime.now();
+    final now = clock.now();
     final today = DateTime(now.year, now.month, now.day);
     final lessons = widget.controller.snapshot.lessons;
     // A sync under way would replace the week fetched here with older data.
@@ -109,7 +109,7 @@ class _TodayState extends State<_Today> {
   @override
   Widget build(BuildContext context) {
     if (_DesktopScope.of(context)) {
-      return _DesktopToday(widget.controller, now: DateTime.now());
+      return _DesktopToday(widget.controller, now: clock.now());
     }
     if (_TodayEditScope.editingOf(context)) {
       return _TodayEditor(widget.controller);
@@ -140,7 +140,7 @@ class _TodayState extends State<_Today> {
 
   Widget _page(BuildContext context) {
     final controller = widget.controller;
-    final now = DateTime.now();
+    final now = clock.now();
     final locale = Localizations.localeOf(context).toLanguageTag();
     final blocks = <Widget>[
       for (final block in controller.todayLayout.visible)

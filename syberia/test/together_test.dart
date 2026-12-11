@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:syberia/src/data/app_repository.dart';
@@ -351,7 +352,7 @@ void main() {
     }) async {
       SharedPreferences.setMockInitialValues({});
       // Synced just now, so opening it does not sync again behind the test.
-      final world = FakeLibrusWorld()..syncedAt = DateTime.now;
+      final world = FakeLibrusWorld()..syncedAt = () => clock.now();
       final repository = world.repository();
       final found = await repository.signIn(
         username: familyEmail,

@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -41,9 +42,6 @@ void main() {
   testWidgets('Today opens with a large title and the lesson on now', (
     tester,
   ) async {
-    // Late in the evening the next lesson, 27 minutes on, is tomorrow's and
-    // Today shows no next one; skip then rather than fail.
-    if (DateTime.now().hour == 23) return;
     await pumpApp(tester);
     final page = find.byType(ExpressiveLargeTitle);
     expect(page, findsOneWidget);
@@ -127,11 +125,6 @@ void main() {
   testWidgets('the timetable strip is a connected group with the wave', (
     tester,
   ) async {
-    // Just after midnight the lesson on now starts at midnight and overlaps
-    // the next one; side by side they leave no room for the bar. Skip near
-    // midnight rather than fail.
-    final now = DateTime.now();
-    if (now.hour < 1 || now.hour == 23) return;
     final controller = await pumpApp(tester);
     controller.selectTab(1);
     await settle(tester);
@@ -189,14 +182,10 @@ Future<void> settle(WidgetTester tester) async {
 class _Repository extends AppRepository {
   @override
   Future<AppSnapshot> load() async {
-    final now = DateTime.now();
-    final midnight = DateTime(now.year, now.month, now.day);
+    final now = clock.now();
     final base = studentSnapshot('s1', 'a');
-    // The lesson on now stays today's, also just after midnight: it starts
-    // no earlier than the day does.
     Lesson lesson(String id, String subject, int start, int number) {
-      var from = now.add(Duration(minutes: start));
-      if (start < 0 && start > -45 && from.isBefore(midnight)) from = midnight;
+      final from = now.add(Duration(minutes: start));
       return Lesson(
         id: id,
         subject: subject,

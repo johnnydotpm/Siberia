@@ -130,6 +130,7 @@ Future<void> _writeRaw((String, String) request) async {
   final (path, contents) = request;
   final file = File(path);
   await file.parent.create(recursive: true);
+  // The device's time, not [clock]: the name only has to be unique.
   final temporary = File(
     '$path.${DateTime.now().microsecondsSinceEpoch}_${Random().nextInt(1 << 30)}.tmp',
   );

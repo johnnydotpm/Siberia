@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:syberia/src/data/app_repository.dart';
@@ -37,7 +38,7 @@ AppSnapshot _snapshot(List<Lesson> lessons, {String profileId = 'librus-1'}) =>
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  final weekStart = librusSyncWeekStart(DateTime.now());
+  final weekStart = librusSyncWeekStart(clock.now());
   final synced = _lesson('synced', weekStart.add(const Duration(hours: 8)));
   final stale = _lesson('stale', weekStart.add(const Duration(hours: 9)));
   final earlier = _lesson(

@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
@@ -23,7 +24,7 @@ Future<AppController> _app({
     'app_design_v1': design,
     'app_locale_v1': locale,
   });
-  final world = FakeLibrusWorld()..syncedAt = DateTime.now;
+  final world = FakeLibrusWorld()..syncedAt = () => clock.now();
   if (change != null) {
     world.changes['kid-regular'] = change;
     world.changes['kid-music'] = change;
@@ -67,7 +68,7 @@ Future<void> _pump(
 }
 
 DateTime _day(int offset) {
-  final now = DateTime.now();
+  final now = clock.now();
   return DateTime(now.year, now.month, now.day + offset);
 }
 
@@ -297,7 +298,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Mon'), findsNWidgets(2));
     expect(find.text('M'), findsNothing);
-    final month = DateFormat.yMMMM('en').format(DateTime.now());
+    final month = DateFormat.yMMMM('en').format(clock.now());
     expect(find.text(month), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -77,16 +78,16 @@ void main() {
   });
 
   test('right after a sync the background check downloads nothing', () async {
-    seed(_snapshot('old', DateTime.now().subtract(const Duration(minutes: 5))));
-    final client = _Client(_snapshot('new', DateTime.now()));
+    seed(_snapshot('old', clock.now().subtract(const Duration(minutes: 5))));
+    final client = _Client(_snapshot('new', clock.now()));
     final repository = AppRepository(librusClient: client);
     expect(await repository.fetchBackgroundSnapshot(), isNull);
     expect(client.calls, isEmpty);
   });
 
   test('only enabled parts are downloaded, the rest is kept', () async {
-    seed(_snapshot('old', DateTime.now().subtract(const Duration(hours: 1))));
-    final client = _Client(_snapshot('new', DateTime.now()));
+    seed(_snapshot('old', clock.now().subtract(const Duration(hours: 1))));
+    final client = _Client(_snapshot('new', clock.now()));
     final repository = AppRepository(librusClient: client);
     final live = (await repository.fetchBackgroundSnapshot(
       parts: {LibrusPart.grades},
@@ -104,7 +105,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'active_profile_v1': jsonEncode(_profile.toJson()),
     });
-    final client = _Client(_snapshot('new', DateTime.now()));
+    final client = _Client(_snapshot('new', clock.now()));
     final repository = AppRepository(librusClient: client);
     await repository.fetchBackgroundSnapshot(parts: {LibrusPart.grades});
     expect(client.calls.single, isNull);
@@ -272,8 +273,8 @@ void main() {
   test(
     'fetchBackgroundSnapshots respects time budget and per-profile parts',
     () async {
-      seed(_snapshot('old', DateTime.now().subtract(const Duration(hours: 1))));
-      final slowClient = _SlowClient(_snapshot('new', DateTime.now()));
+      seed(_snapshot('old', clock.now().subtract(const Duration(hours: 1))));
+      final slowClient = _SlowClient(_snapshot('new', clock.now()));
       final repository = AppRepository(librusClient: slowClient);
       final timedOut = await repository.fetchBackgroundSnapshots(
         partsFor: (_) => {LibrusPart.grades},
@@ -287,7 +288,7 @@ void main() {
       expect(kept.grades.single.id, 'g-old');
 
       // Empty per-profile parts skips the network fetch altogether.
-      final fastClient = _Client(_snapshot('new', DateTime.now()));
+      final fastClient = _Client(_snapshot('new', clock.now()));
       final repo2 = AppRepository(librusClient: fastClient);
       final skipped = await repo2.fetchBackgroundSnapshots(
         partsFor: (_) => const {},
@@ -299,11 +300,11 @@ void main() {
 
   test('refreshHomeWidgetsInBackground updates the widget bridge with '
       'refreshed lessons', () async {
-    seed(_snapshot('old', DateTime.now().subtract(const Duration(hours: 1))));
+    seed(_snapshot('old', clock.now().subtract(const Duration(hours: 1))));
     final repository = AppRepository();
     await repository.load();
     final bridge = _RecordingWidgetBridge();
-    final refreshed = _snapshot('fresh', DateTime.now());
+    final refreshed = _snapshot('fresh', clock.now());
     await refreshHomeWidgetsInBackground(
       repository,
       bridge,

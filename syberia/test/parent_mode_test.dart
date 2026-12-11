@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,12 +24,12 @@ AppSnapshot _attendance(AppSnapshot data, {bool excused = false}) =>
       messages: data.messages,
       announcements: data.announcements,
       notices: data.notices,
-      lastSync: DateTime.now(),
+      lastSync: clock.now(),
       attendance: [
         for (var i = 0; i < 2; i++)
           AttendanceRecord(
             id: 'nb-$i',
-            date: DateTime.now().subtract(const Duration(days: 1)),
+            date: clock.now().subtract(const Duration(days: 1)),
             lessonNumber: i + 1,
             subject: 'Matematyka',
             type: excused ? 'U' : 'NB',
@@ -41,7 +42,7 @@ AppSnapshot _attendance(AppSnapshot data, {bool excused = false}) =>
     );
 
 Future<(AppController, AppRepository, FakeLibrusWorld)> _parent() async {
-  final world = FakeLibrusWorld()..syncedAt = DateTime.now;
+  final world = FakeLibrusWorld()..syncedAt = () => clock.now();
   world.changes['child-parent'] = _attendance;
   final repo = world.repository();
   final found = await repo.signIn(username: parentEmail, password: 'x');

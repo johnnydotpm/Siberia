@@ -67,7 +67,7 @@ class _MonthCalendar extends StatelessWidget {
     final leading = start.weekday - 1;
     final canGoBack = first == null || _monthBefore(first!, start);
     final canGoOn = last == null || _monthBefore(start, last!);
-    final today = DateTime.now();
+    final today = clock.now();
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [

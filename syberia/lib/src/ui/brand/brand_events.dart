@@ -1,4 +1,8 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/widgets.dart';
+
+/// The time now, from [clock]: the device's, or the one a test set.
+DateTime _now() => clock.now();
 
 /// The days the logo dresses up for; every other day it is [ordinary].
 enum BrandEvent {
@@ -45,7 +49,7 @@ enum BrandEvent {
 /// Which event the logo shows now.
 abstract final class BrandEvents {
   /// The phone's clock; tests set a fixed day.
-  static DateTime Function() clock = DateTime.now;
+  static DateTime Function() clock = _now;
 
   /// The event chosen in the debug menu for every launch, if any.
   static BrandEvent? override;

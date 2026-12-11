@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -219,7 +220,7 @@ Future<AppController> _controller() async {
 class _Repository extends AppRepository {
   @override
   Future<AppSnapshot> load() async {
-    final now = DateTime.now();
+    final now = clock.now();
     final tomorrow = DateTime(now.year, now.month, now.day + 1);
     final start = DateTime(tomorrow.year, tomorrow.month, tomorrow.day, 8);
     return AppSnapshot(
@@ -250,7 +251,7 @@ class _Repository extends AppRepository {
       attendance: const [],
       announcements: const [],
       notices: const [],
-      lastSync: DateTime.now(),
+      lastSync: clock.now(),
     );
   }
 

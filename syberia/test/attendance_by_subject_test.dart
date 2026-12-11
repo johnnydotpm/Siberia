@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -67,7 +68,7 @@ Future<AppController> _pump(
     attendance: records ?? _records(),
     announcements: const [],
     notices: const [],
-    lastSync: DateTime.now(),
+    lastSync: clock.now(),
   );
   final controller = AppController(
     repository?.call(data) ?? _Repository(data),

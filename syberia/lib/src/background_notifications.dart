@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:ui';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -273,7 +274,7 @@ void schoolNotificationCallbackDispatcher() {
     } on Object catch (error) {
       await BackgroundCheckRecord.save(
         BackgroundCheckRecord(
-          at: DateTime.now(),
+          at: clock.now(),
           checked: 0,
           notified: 0,
           source: source,
@@ -349,7 +350,7 @@ Future<int> checkProfilesInBackground(
     if (source != null) {
       await BackgroundCheckRecord.save(
         BackgroundCheckRecord(
-          at: DateTime.now(),
+          at: clock.now(),
           checked: 0,
           notified: 0,
           source: source,
@@ -401,7 +402,7 @@ Future<int> checkProfilesInBackground(
   if (source != null) {
     await BackgroundCheckRecord.save(
       BackgroundCheckRecord(
-        at: DateTime.now(),
+        at: clock.now(),
         checked: checked.length,
         notified: notified,
         source: source,
@@ -430,7 +431,7 @@ Future<void> refreshHomeWidgetsInBackground(
           ? PlatformDispatcher.instance.locale
           : Locale(languageCode),
     );
-    final now = DateTime.now();
+    final now = clock.now();
 
     Future<AppSnapshot> snapshotOf(String profileId) async =>
         checked[profileId] ?? await repository.loadProfileSnapshot(profileId);

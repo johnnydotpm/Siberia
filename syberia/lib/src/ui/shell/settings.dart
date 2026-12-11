@@ -564,7 +564,7 @@ class _SettingsProfile extends StatelessWidget {
 
 /// "Synced just now", "5 min ago", "2 h ago", or the date.
 String _syncedAgo(BuildContext context, DateTime lastSync) {
-  final elapsed = DateTime.now().difference(lastSync);
+  final elapsed = clock.now().difference(lastSync);
   if (elapsed.inMinutes < 1) return context.tr('syncedJustNow');
   if (elapsed.inHours < 1) {
     return context.trArgs('syncedMinutesAgo', {

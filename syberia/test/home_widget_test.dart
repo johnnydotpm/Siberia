@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -180,9 +181,7 @@ void main() {
       // The controller looks at the real clock, so the lesson must be ahead
       // of it rather than of the fixed date the other tests use.
       final repository = _Repository(
-        _snapshot([
-          _lesson('first', DateTime.now().add(const Duration(days: 1))),
-        ]),
+        _snapshot([_lesson('first', clock.now().add(const Duration(days: 1)))]),
       );
       final controller = AppController(
         repository,
@@ -245,9 +244,7 @@ void main() {
     final bridge = _RecordingBridge();
     final controller = AppController(
       _Repository(
-        _snapshot([
-          _lesson('long', DateTime.now().add(const Duration(hours: 1))),
-        ]),
+        _snapshot([_lesson('long', clock.now().add(const Duration(hours: 1)))]),
       ),
       updatesEnabled: false,
       homeWidget: bridge,

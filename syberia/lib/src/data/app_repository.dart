@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -870,11 +871,11 @@ class AppRepository {
 
   Future<AppSnapshot> sync(AppSnapshot current) async {
     if (_demo != null) {
-      return _demo!.snapshot = current.copyWith(lastSync: DateTime.now());
+      return _demo!.snapshot = current.copyWith(lastSync: clock.now());
     }
     if (!current.profile.connected) {
       await Future<void>.delayed(const Duration(milliseconds: 650));
-      return current.copyWith(lastSync: DateTime.now());
+      return current.copyWith(lastSync: clock.now());
     }
     await _ensureReady();
     final profile = activeProfile;
@@ -888,7 +889,7 @@ class AppRepository {
   Future<AppSnapshot> syncProfile(String profileId) async {
     final demo = _demo == null ? null : _demoData[profileId];
     if (demo != null) {
-      return demo.snapshot = demo.snapshot.copyWith(lastSync: DateTime.now());
+      return demo.snapshot = demo.snapshot.copyWith(lastSync: clock.now());
     }
     await _ensureReady();
     final profile = _profile(profileId);
@@ -911,7 +912,7 @@ class AppRepository {
         ? snapshot.copyWith(messages: current.messages)
         : snapshot;
     final result = _keepSent(
-      _keepLaterWeeks(withMessages, current, DateTime.now()),
+      _keepLaterWeeks(withMessages, current, clock.now()),
       current,
     );
     await _storeFor(profile.id).write(result);
@@ -1121,7 +1122,7 @@ class AppRepository {
     final store = _storeFor(profile.id);
     final previous = await store.read();
     if (previous != null) {
-      final sinceSync = DateTime.now().difference(previous.lastSync);
+      final sinceSync = clock.now().difference(previous.lastSync);
       if (!sinceSync.isNegative && sinceSync < backgroundPause) return null;
     }
     // Without a saved snapshot there is nothing to keep, so all of it comes.
@@ -1141,7 +1142,7 @@ class AppRepository {
     // Kept lessons already include the later weeks.
     final live = _keepSent(
       wanted == null || wanted.contains(DiaryPart.timetable)
-          ? _keepLaterWeeks(preserved, previous, DateTime.now())
+          ? _keepLaterWeeks(preserved, previous, clock.now())
           : preserved,
       previous,
     );
@@ -1706,7 +1707,7 @@ class AppRepository {
       sender: '',
       subject: subject.trim(),
       preview: body.trim(),
-      receivedAt: DateTime.now(),
+      receivedAt: clock.now(),
       sent: true,
       recipients: names.values.toList(growable: false),
       recipientRead: false,

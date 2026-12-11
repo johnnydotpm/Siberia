@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,7 +18,7 @@ import 'package:syberia/src/test_reminders.dart';
 import 'package:syberia/src/ui/glass/glass_platform.dart';
 
 int _semester() {
-  final month = DateTime.now().month;
+  final month = clock.now().month;
   return month >= 2 && month <= 8 ? 2 : 1;
 }
 
@@ -26,7 +27,7 @@ Grade _grade(String id, String value, double weight) => Grade(
   subject: 'Math',
   value: value,
   description: '',
-  date: DateTime.now().subtract(const Duration(days: 30)),
+  date: clock.now().subtract(const Duration(days: 30)),
   weight: weight,
   semester: _semester(),
 );
@@ -59,7 +60,7 @@ Future<AppController> _pump(
         attendance: const [],
         announcements: const [],
         notices: const [],
-        lastSync: DateTime.now().subtract(const Duration(minutes: 5)),
+        lastSync: clock.now().subtract(const Duration(minutes: 5)),
       ),
       latestVersion: latestVersion,
     ),

@@ -37,7 +37,7 @@ class _TimetableTimeline extends StatelessWidget {
   Widget build(BuildContext context) {
     final blocks = _lessonBlocks(lessons, merge: mergeLessons);
     final breaks = _breaksBetween(blocks);
-    final now = DateTime.now();
+    final now = clock.now();
     final current = _currentBlock(blocks, now);
     final focus = _focusBlock(blocks, current, now);
     final lanes = _timelineLanes(blocks);
@@ -1077,7 +1077,7 @@ class _TimetableList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final blocks = _lessonBlocks(lessons, merge: mergeLessons);
-    final now = DateTime.now();
+    final now = clock.now();
     final current = _currentBlock(blocks, now);
     final focus = _focusBlock(blocks, current, now);
     final colors = _SubjectScope.colorsOf(context)

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,7 +11,7 @@ import 'package:syberia/src/home_widget.dart';
 import 'package:syberia/src/state/app_controller.dart';
 
 int _semester() {
-  final month = DateTime.now().month;
+  final month = clock.now().month;
   return month >= 2 && month <= 8 ? 2 : 1;
 }
 
@@ -18,7 +19,7 @@ AppSnapshot _snapshot({
   List<SchoolEvent> events = const [],
   List<Grade>? grades,
 }) {
-  final now = DateTime.now();
+  final now = clock.now();
   final today = DateTime(now.year, now.month, now.day);
   // Calendar days: the day the clocks change is not 24 hours long.
   final tomorrow = DateTime(today.year, today.month, today.day + 1);
@@ -77,7 +78,7 @@ AppSnapshot _snapshot({
 }
 
 SchoolEvent _event(String id, String title, String type, {String? subject}) {
-  final now = DateTime.now();
+  final now = clock.now();
   return SchoolEvent(
     id: id,
     title: title,
@@ -179,7 +180,7 @@ void main() {
 
   testWidgets('recent grades are the newest, newest first, even when a '
       'diary lists them oldest first', (tester) async {
-    final now = DateTime.now();
+    final now = clock.now();
     Grade grade(String id, int daysAgo) => Grade(
       id: id,
       subject: 'matematyka',
@@ -205,7 +206,7 @@ void main() {
 
   testWidgets('after a day is picked, what comes next starts after it: '
       'today\'s test does not stay there', (tester) async {
-    final now = DateTime.now();
+    final now = clock.now();
     SchoolEvent on(String id, int days) => SchoolEvent(
       id: id,
       title: 'Kartkówka',
@@ -378,7 +379,7 @@ class _Repository extends AppRepository {
   Future<AppSnapshot> sync(AppSnapshot current) async {
     syncs++;
     await gate?.future;
-    return current.copyWith(lastSync: DateTime.now());
+    return current.copyWith(lastSync: clock.now());
   }
 
   @override

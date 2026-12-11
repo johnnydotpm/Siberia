@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:clock/clock.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -105,7 +106,7 @@ AppSnapshot _data() => AppSnapshot(
   announcements: const [],
   notices: const [],
   luckyNumbers: const [],
-  lastSync: DateTime.now(),
+  lastSync: clock.now(),
 );
 
 /// A repository whose update is a file in [folder], downloaded on demand.

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -44,13 +45,13 @@ AppSnapshot _snapshot({
   attendance: const [],
   announcements: const [],
   notices: const [],
-  lastSync: DateTime.now(),
+  lastSync: clock.now(),
 );
 
 /// Tomorrow on the calendar: 24 hours on is still today once a year, in the
 /// night the clocks go back.
 DateTime _tomorrow() {
-  final now = DateTime.now();
+  final now = clock.now();
   return DateTime(now.year, now.month, now.day + 1);
 }
 
@@ -187,7 +188,7 @@ void main() {
           attendance: const [],
           announcements: const [],
           notices: const [],
-          lastSync: DateTime.now(),
+          lastSync: clock.now(),
         ),
       ),
       updatesEnabled: false,
@@ -276,7 +277,7 @@ void main() {
           attendance: const [],
           announcements: const [],
           notices: const [],
-          lastSync: DateTime.now(),
+          lastSync: clock.now(),
         ),
       ),
       updatesEnabled: false,
@@ -386,7 +387,7 @@ void main() {
   testWidgets('messages can be searched, filtered, grouped and swiped read', (
     tester,
   ) async {
-    final now = DateTime.now();
+    final now = clock.now();
     final repository = _Repository(
       _snapshot(
         messages: [

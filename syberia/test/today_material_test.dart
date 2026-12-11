@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -11,17 +12,16 @@ import 'package:syberia/src/ui/glass/glass_platform.dart';
 import 'support/contrast.dart';
 import 'support/now_card.dart';
 import 'support/profile_fakes.dart';
+import 'support/test_clock.dart';
 
 // Today in the Classic and Expressive designs: the same tiles, on the same
 // places, as in the glass design, drawn by Material's rules.
 
-final _now = DateTime.now();
+/// The widget tests' day and time.
+final _now = testNow;
 final _today = DateTime(_now.year, _now.month, _now.day);
 DateTime _day(int days) =>
     DateTime(_today.year, _today.month, _today.day + days);
-
-/// Whether lessons an hour and a half either side of now stay on today.
-bool get _midday => _now.hour >= 2 && _now.hour < 22;
 
 Lesson _lesson(String id, String subject, int from) => Lesson(
   id: id,
@@ -67,13 +67,11 @@ SchoolMessage _message(String id, String sender, {bool unread = true}) =>
 /// unread messages from three people, today's lucky number, homework and a
 /// test.
 AppSnapshot _full({Map<String, String> moduleErrors = const {}}) => _snapshot(
-  lessons: _midday
-      ? [
-          _lesson('l1', 'Język polski', -80),
-          _lesson('l2', 'Matematyka', -20),
-          _lesson('l3', 'Fizyka', 35),
-        ]
-      : const [],
+  lessons: [
+    _lesson('l1', 'Język polski', -80),
+    _lesson('l2', 'Matematyka', -20),
+    _lesson('l3', 'Fizyka', 35),
+  ],
   grades: [
     _grade('g1', 'Matematyka', '5', 1),
     _grade('g2', 'Matematyka', '4', 3),
@@ -340,7 +338,7 @@ void main() {
           'app_locale_v1': 'en',
           'auto_sync_on_open_v1': false,
         });
-        final world = FakeLibrusWorld()..syncedAt = DateTime.now;
+        final world = FakeLibrusWorld()..syncedAt = () => clock.now();
         final repository = world.repository();
         final found = await repository.signIn(
           username: familyEmail,
@@ -484,7 +482,7 @@ void main() {
           'app_locale_v1': 'en',
           'auto_sync_on_open_v1': false,
         });
-        final world = FakeLibrusWorld()..syncedAt = DateTime.now;
+        final world = FakeLibrusWorld()..syncedAt = () => clock.now();
         world.changes['child-parent'] = (data) => AppSnapshot(
           profile: data.profile,
           lessons: data.lessons,
@@ -566,7 +564,6 @@ void main() {
       });
 
       testWidgets('with Reduce Motion nothing keeps moving', (tester) async {
-        if (!_midday) return;
         tester.platformDispatcher.accessibilityFeaturesTestValue =
             const FakeAccessibilityFeatures(disableAnimations: true);
         addTearDown(
@@ -695,7 +692,6 @@ void main() {
   testWidgets('the lesson card is laid out alike in Classic and Expressive', (
     tester,
   ) async {
-    if (!_midday) return;
     const order = [
       'today-now-when',
       'today-now-day',
@@ -729,7 +725,6 @@ void main() {
   testWidgets('the lesson card fits in any language, width and text size', (
     tester,
   ) async {
-    if (!_midday) return;
     for (final design in const ['classic', 'expressive']) {
       for (final MapEntry(key: state, value: data) in states.entries) {
         for (final locale in const ['en', 'pl', 'de', 'ru', 'uk']) {
@@ -765,5 +760,62 @@ void main() {
         }
       }
     }
+  });
+
+  testWidgets('the countdown rolls on one line and changes at once on two', (
+    tester,
+  ) async {
+    final rolls = <String, bool>{};
+    for (final (locale, scale) in const [('en', 1.0), ('de', 2.0)]) {
+      // A lesson ending on a whole minute: its countdown goes down by one
+      // as the next minute starts.
+      final now = clock.now();
+      final minute = DateTime(
+        now.year,
+        now.month,
+        now.day,
+        now.hour,
+        now.minute,
+      );
+      Lesson lesson(String id, String subject, int from) => Lesson(
+        id: id,
+        subject: subject,
+        teacher: 'Ewa Próbna',
+        room: '12',
+        start: minute.add(Duration(minutes: from)),
+        end: minute.add(Duration(minutes: from + 45)),
+      );
+      final controller = await _pump(
+        tester,
+        'classic',
+        _snapshot(
+          lessons: [
+            lesson('a', 'Wychowanie do życia w rodzinie', -10),
+            lesson('b', 'Edukacja dla bezpieczeństwa', 40),
+          ],
+        ),
+        locale: locale,
+        size: const Size(412, 1400),
+        scale: scale,
+      );
+      final left = find.byKey(const ValueKey('today-now-left'));
+      String label() => tester.getSemantics(left).label;
+      final before = label();
+      await tester.pump(
+        minute.add(const Duration(minutes: 1)).difference(clock.now()),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(label(), isNot(before), reason: locale);
+      rolls[locale] = find
+          .descendant(of: left, matching: find.byType(Row))
+          .evaluate()
+          .isNotEmpty;
+      expect(tester.takeException(), isNull, reason: locale);
+      await _frames(tester);
+      await _done(tester, controller);
+    }
+    // In German with large text the countdown takes two lines: rolled on
+    // one, it ran past the card for the roll.
+    expect(rolls, {'en': true, 'de': false});
   });
 }

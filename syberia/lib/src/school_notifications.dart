@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:ui';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -14,6 +15,9 @@ import 'domain/parent.dart';
 import 'homework_done.dart';
 import 'l10n/app_localizations.dart';
 import 'test_reminders.dart';
+
+/// The time now, from [clock]: the device's, or the one a test set.
+DateTime _now() => clock.now();
 
 enum SchoolNotificationCategory {
   grades,
@@ -645,7 +649,7 @@ class SchoolNotificationService {
     this._presenter, {
     Future<SharedPreferences>? preferences,
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now,
+  }) : _clock = clock ?? _now,
        _preferences = preferences ?? SharedPreferences.getInstance();
 
   static const _settingsPrefix = 'school_notifications_v1_';

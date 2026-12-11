@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -20,7 +21,7 @@ import 'package:syberia/src/ui/glass/glass_platform.dart';
 import 'support/profile_fakes.dart';
 
 DateTime _day(int daysAgo) {
-  final now = DateTime.now();
+  final now = clock.now();
   return DateTime(now.year, now.month, now.day - daysAgo);
 }
 
@@ -85,7 +86,7 @@ Future<(AppController, FakeLibrusWorld)> _app({
     'app_locale_v1': 'en',
   });
   final world = FakeLibrusWorld()
-    ..syncedAt = DateTime.now
+    ..syncedAt = (() => clock.now())
     ..recipients = recipients;
   world.changes['child-parent'] = _withAbsences;
   world.changes['child-u'] = _withAbsences;
@@ -425,7 +426,7 @@ void main() {
         sender: 'Anna Testowa',
         subject: 'Re: Usprawiedliwienie',
         preview: 'Dziękuję, usprawiedliwione.',
-        receivedAt: DateTime.now().add(const Duration(minutes: 5)),
+        receivedAt: clock.now().add(const Duration(minutes: 5)),
         unread: true,
         hasAttachments: false,
       ),
@@ -562,7 +563,7 @@ void main() {
   testWidgets('the attendance calendar marks a day whose absences went in a '
       'note and wait', (tester) async {
     final (controller, world) = await _app(recipients: const [_teacher]);
-    final now = DateTime.now();
+    final now = clock.now();
     world.changes['child-parent'] = (data) => AppSnapshot(
       profile: data.profile,
       lessons: data.lessons,

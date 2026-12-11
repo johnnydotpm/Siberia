@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -23,7 +24,7 @@ Future<(AppController, FakeLibrusWorld, SchoolProfile, SchoolProfile)> _family({
     'auto_sync_on_open_v1': false,
     'app_design_v1': 'classic',
   });
-  final world = FakeLibrusWorld()..syncedAt = DateTime.now;
+  final world = FakeLibrusWorld()..syncedAt = () => clock.now();
   world.changes.addAll(changes);
   final repository = world.repository();
   final found = await repository.signIn(username: familyEmail, password: 'x');
@@ -54,7 +55,7 @@ Future<void> _openProfiles(WidgetTester tester) async {
 
 /// Today at [hour]:[minute].
 DateTime _today(int hour, [int minute = 0]) {
-  final now = DateTime.now();
+  final now = clock.now();
   return DateTime(now.year, now.month, now.day, hour, minute);
 }
 
@@ -268,7 +269,7 @@ void main() {
   testWidgets(
     'active parallel lessons fit their progress and Now badge at large text sizes',
     (tester) async {
-      final now = DateTime.now();
+      final now = clock.now();
       final start = DateTime(
         now.year,
         now.month,
@@ -320,7 +321,7 @@ void main() {
   testWidgets(
     'short active lessons keep their content inside the card, alone or beside another',
     (tester) async {
-      final now = DateTime.now();
+      final now = clock.now();
       final start = DateTime(
         now.year,
         now.month,
@@ -505,7 +506,7 @@ void main() {
   testWidgets('a lesson going on now fits its narrow card beside another '
       'school\'s, whatever the hour', (tester) async {
     // The lessons follow the clock, so the music one is always under way.
-    final now = DateTime.now();
+    final now = clock.now();
     final regular = now.subtract(const Duration(minutes: 58));
     final music = now.subtract(const Duration(minutes: 43));
     final (controller, _, _, _) = await _family(
@@ -527,6 +528,6 @@ void main() {
 
 /// [hour], or three hours later when a lesson then would be going on now.
 int _awayFromNow(int hour) {
-  final now = DateTime.now().hour;
+  final now = clock.now().hour;
   return (now - hour).abs() <= 1 ? (hour + 3) % 24 : hour;
 }

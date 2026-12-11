@@ -7,7 +7,10 @@ import 'package:syberia/src/domain/models.dart';
 import 'package:syberia/src/state/app_controller.dart';
 import 'package:syberia/src/ui/glass/glass_platform.dart';
 
-final _now = DateTime.now();
+import 'support/test_clock.dart';
+
+/// The widget tests' day and time.
+final _now = testNow;
 final _today = DateTime(_now.year, _now.month, _now.day);
 
 /// A lesson of [subject] starting [from] minutes from now, for 45 minutes.
@@ -96,9 +99,6 @@ Future<void> _done(WidgetTester tester, AppController controller) async {
 void main() {
   testWidgets('the lesson on: which of the day it is, the day as segments, '
       'and what comes next', (tester) async {
-    // Lessons over an hour and a half either side, which cannot cross
-    // midnight.
-    if (_now.hour < 2 || _now.hour >= 22) return;
     final controller = await _pump(
       tester,
       _snapshot(
@@ -134,8 +134,6 @@ void main() {
   testWidgets('a break says so, and counts down to the next lesson', (
     tester,
   ) async {
-    // Lessons within an hour either side, which cannot cross midnight.
-    if (_now.hour < 1 || _now.hour == 23) return;
     final controller = await _pump(
       tester,
       _snapshot(

@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -33,7 +34,7 @@ Grade _grade(
 );
 
 int _semester() {
-  final month = DateTime.now().month;
+  final month = clock.now().month;
   return month >= 2 && month <= 8 ? 2 : 1;
 }
 
@@ -56,7 +57,7 @@ AppSnapshot _snapshot({
   attendance: const [],
   announcements: const [],
   notices: const [],
-  lastSync: DateTime.now(),
+  lastSync: clock.now(),
 );
 
 Future<AppController> _pump(
@@ -113,9 +114,7 @@ void main() {
   testWidgets('the Now card shows the lesson under way and the next one', (
     tester,
   ) async {
-    final now = DateTime.now();
-    // A lesson cannot cross midnight; skip near it rather than fail.
-    if (now.hour == 0 || now.hour == 23) return;
+    final now = clock.now();
     final start = now.subtract(const Duration(minutes: 10));
     await _pump(
       tester,
@@ -139,7 +138,7 @@ void main() {
   testWidgets('after the last lesson the Now card points to the next day', (
     tester,
   ) async {
-    final now = DateTime.now();
+    final now = clock.now();
     final today = DateTime(now.year, now.month, now.day);
     final tomorrow = DateTime(today.year, today.month, today.day + 1, 8);
     await _pump(
@@ -168,7 +167,7 @@ void main() {
   testWidgets('Today shows its blocks and lets the student hide them', (
     tester,
   ) async {
-    final now = DateTime.now();
+    final now = clock.now();
     final today = DateTime(now.year, now.month, now.day);
     final controller = await _pump(
       tester,
@@ -253,7 +252,7 @@ void main() {
   testWidgets('grades are coloured by value, mark new ones, and switch view', (
     tester,
   ) async {
-    final now = DateTime.now();
+    final now = clock.now();
     final old = now.subtract(const Duration(days: 30));
     final controller = await _pump(
       tester,
@@ -312,7 +311,7 @@ void main() {
               sender: 'Teacher Delta',
               subject: 'Trip',
               preview: '',
-              receivedAt: DateTime.now(),
+              receivedAt: clock.now(),
               unread: true,
             ),
           ],

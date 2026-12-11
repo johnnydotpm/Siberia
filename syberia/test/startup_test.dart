@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -230,7 +231,7 @@ class _Repository extends AppRepository {
     attendance: const [],
     announcements: const [],
     notices: const [],
-    lastSync: DateTime.now(),
+    lastSync: clock.now(),
   );
 
   // The real one would reach Librus; the Today look-ahead asks for weeks.

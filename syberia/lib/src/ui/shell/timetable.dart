@@ -149,7 +149,7 @@ class _TimetableState extends State<_Timetable> {
 
   /// The day the timetable opens at: today, or the next day with lessons.
   DateTime _home() => _nearestDayWithLessons(
-    DateTime.now(),
+    clock.now(),
     widget.controller.snapshot.lessons.map((lesson) => _day(lesson.start)),
   );
 
@@ -279,7 +279,7 @@ class _TimetableState extends State<_Timetable> {
   }
 
   Future<void> _pickDay() async {
-    final now = DateTime.now();
+    final now = clock.now();
     final lessonDays = widget.controller.snapshot.lessons
         .map((lesson) => _day(lesson.start))
         .toSet();
@@ -375,7 +375,7 @@ class _TimetableState extends State<_Timetable> {
       final day = DateTime(item.start.year, item.start.month, item.start.day);
       groups.putIfAbsent(day, () => []).add(item);
     }
-    final now = DateTime.now();
+    final now = clock.now();
     final synced = widget.controller.snapshot.lastSync;
     if (synced != _emptyWeeksOf) {
       _emptyWeeksOf = synced;

@@ -19,11 +19,14 @@ import 'package:syberia/src/ui/glass/glass_switch.dart';
 import 'package:syberia/src/ui/glass/glass_text_menu.dart';
 import 'package:syberia/src/ui/glass/glass_toast.dart';
 
+import 'support/test_clock.dart';
+
 /// The glass design's own controls: the word over the tab bar, the
 /// segmented control and the switch, UIKit's on iOS 26 and drawn alike
 /// elsewhere.
 
-final _now = DateTime.now();
+/// The widget tests' day and time.
+final _now = testNow;
 final _tomorrow = DateTime(_now.year, _now.month, _now.day + 1);
 
 class _Repository extends AppRepository {
