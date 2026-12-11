@@ -904,10 +904,24 @@ class _SideNavigation extends StatelessWidget {
             Expanded(
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  // Rows a little shorter where Material's do not all fit,
-                  // as on an iPhone, whose screen is shorter and whose edges
-                  // take more: 48 points, as in its own sidebars.
                   final line = MediaQuery.textScalerOf(context).scale(16);
+                  // In the menu that slides in, the rows share its height,
+                  // so the last ends above the profile: never shorter than 48
+                  // points, as in an iPhone's own sidebars, nor taller than
+                  // 72, which fills the largest phone. A hair less than the
+                  // share, so rounding never makes the list a little too
+                  // tall to keep still.
+                  final row = permanent
+                      ? null
+                      : math.max(
+                          math.max(48.0, line * 1.5 + 16),
+                          math.min(
+                            72.0,
+                            constraints.maxHeight / entries.length - 4.01,
+                          ),
+                        );
+                  // A sidebar that stays keeps Material's rows, a little
+                  // shorter where they do not all fit.
                   final roomy =
                       entries.length * (math.max(56.0, line * 1.5 + 24) + 4) <=
                       constraints.maxHeight;
@@ -926,12 +940,22 @@ class _SideNavigation extends StatelessWidget {
                         ),
                         child: ListTile(
                           key: ValueKey('drawer-entry-$index'),
-                          visualDensity: roomy
+                          minTileHeight: row,
+                          visualDensity: row != null
+                              ? VisualDensity.standard
+                              : roomy
                               ? null
                               : const VisualDensity(vertical: -2),
                           selected: controller.tabIndex == index,
                           leading: AppIcon(entry.$1),
-                          title: Text(context.tr(entry.$2)),
+                          // One line, smaller where it would not fit, as in
+                          // an iPhone's sidebars: a row that wrapped would
+                          // grow and push the last out of the menu.
+                          title: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Text(context.tr(entry.$2), maxLines: 1),
+                          ),
                           trailing:
                               index == 5 &&
                                   controller.snapshot.unreadMessages > 0
