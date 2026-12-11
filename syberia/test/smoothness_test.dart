@@ -564,6 +564,61 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
       });
 
+      testWidgets('a day tapped as the strip settles leaves it moving', (
+        tester,
+      ) async {
+        await open(tester);
+        final tuesday = chip(_day(next, 1));
+        await tester.fling(chip(wednesday), const Offset(-120, 0), 1500);
+        final lefts = <double>[];
+        for (var frame = 0; frame < 4; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          lefts.add(tester.getRect(tuesday).left);
+        }
+        await tester.tapAt(tester.getCenter(tuesday));
+        await tester.pump(const Duration(milliseconds: 16));
+        lefts.add(tester.getRect(tuesday).left);
+        // As fast as a frame before, give or take: no stop, no new start.
+        final before = lefts[3] - lefts[2];
+        final after = lefts[4] - lefts[3];
+        expect(after, lessThan(before * 0.8));
+        await tester.pumpAndSettle();
+        expect(_picked(tester, _day(next, 1)), 1);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+
+      testWidgets('from a Saturday, to the Friday of a week without one', (
+        tester,
+      ) async {
+        final saturday = _day(_monday, 5);
+        await _pump(
+          tester,
+          _Repository(
+            _snapshot(
+              lessons: [
+                ...week(_monday),
+                _lesson(
+                  'sat',
+                  'Sobota',
+                  saturday.add(const Duration(hours: 8)),
+                ),
+                ...week(next),
+              ],
+            ),
+          ),
+          tab: 1,
+        );
+        await tester.tap(chip(saturday));
+        await tester.pumpAndSettle();
+        expect(find.text(_title(saturday)), findsOneWidget);
+        await tester.fling(chip(saturday), const Offset(-150, 0), 1000);
+        await tester.pumpAndSettle();
+        final friday = _day(next, 4);
+        expect(find.text(_title(friday)), findsOneWidget);
+        expect(_picked(tester, friday), 1);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+
       testWidgets('with animations off, the week comes at once', (
         tester,
       ) async {

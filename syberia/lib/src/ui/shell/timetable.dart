@@ -267,9 +267,6 @@ class _TimetableState extends State<_Timetable>
     return true;
   });
 
-  /// Picks [day]; the strip shows its week.
-  void _select(DateTime day) => selectedDay = day;
-
   /// A week swiped to in the strip, [step] weeks on: the same day of it, or
   /// its Friday when that day is a weekend one with no lessons there. The
   /// days turn with the strip, from the side the week lies on.
@@ -287,7 +284,7 @@ class _TimetableState extends State<_Timetable>
         _shownKey++;
         _turnStep = step;
       }
-      _select(day);
+      selectedDay = day;
       _anchorAt(day);
     });
     if (turn) {
@@ -311,7 +308,6 @@ class _TimetableState extends State<_Timetable>
           end: leaving ? Offset(-step, 0) : Offset.zero,
         ).chain(CurveTween(curve: Curves.easeOutCubic)),
       ),
-      textDirection: Directionality.of(context),
       child: IgnorePointer(ignoring: leaving, child: days),
     );
   }
@@ -320,7 +316,7 @@ class _TimetableState extends State<_Timetable>
   void _pageChanged(int page) {
     if (_moving) return;
     final day = _dayAt(page);
-    setState(() => _select(day));
+    setState(() => selectedDay = day);
     _loadWeekOf(day);
   }
 
@@ -367,7 +363,7 @@ class _TimetableState extends State<_Timetable>
     if (picked == null || !mounted) return;
     final week = _mondayOf(_day(picked));
     setState(() {
-      _select(_day(picked));
+      selectedDay = _day(picked);
       _anchorAt(_day(picked));
       loading = true;
       _loadingWeeks.add(week);
@@ -390,7 +386,7 @@ class _TimetableState extends State<_Timetable>
         final day = _nearestDayWithLessons(picked, availableDays);
         if (day != selectedDay) {
           setState(() {
-            _select(day);
+            selectedDay = day;
             _anchorAt(day);
           });
         }
@@ -419,7 +415,7 @@ class _TimetableState extends State<_Timetable>
   /// Slides the pages to [day], or shows it at once when it is far.
   Future<void> _goTo(DateTime day) async {
     final pages = _pages;
-    setState(() => _select(day));
+    setState(() => selectedDay = day);
     if (pages == null || !pages.hasClients) return;
     final from = pages.page?.round() ?? _anchorPage;
     final to = _pageOf(day);
@@ -456,7 +452,7 @@ class _TimetableState extends State<_Timetable>
     // A day asked for from elsewhere is shown at once.
     if (widget.controller.takeTimetableDay() case final day?
         when day != selectedDay) {
-      _select(day);
+      selectedDay = day;
       if (_pages != null) _anchorAt(day);
     }
     selectedDay ??= _nearestDayWithLessons(now, groups.keys);
@@ -1152,13 +1148,6 @@ class _WeekStripState extends State<_WeekStrip>
   /// strip moves.
   final _weeks = <int, Widget>{};
 
-  /// The spring the days below settle on, as pages do.
-  static final _spring = SpringDescription.withDampingRatio(
-    mass: 0.5,
-    stiffness: 100,
-    ratio: 1.1,
-  );
-
   int _indexOf(DateTime monday) =>
       (DateTime.utc(monday.year, monday.month, monday.day)
                   .difference(
@@ -1170,10 +1159,6 @@ class _WeekStripState extends State<_WeekStrip>
 
   DateTime _mondayAt(int index) =>
       DateTime(_origin.year, _origin.month, _origin.day + 7 * index);
-
-  /// 1 when a later week lies to the right, -1 when to the left.
-  double get _direction =>
-      Directionality.of(context) == ui.TextDirection.rtl ? -1 : 1;
 
   @override
   void didUpdateWidget(_WeekStrip oldWidget) {
@@ -1206,14 +1191,16 @@ class _WeekStripState extends State<_WeekStrip>
 
   void _update(DragUpdateDetails details) {
     final at = _indexOf(widget.monday);
-    _place.value = (_place.value - _direction * details.primaryDelta! / _width)
-        .clamp(at - 1.0, at + 1.0);
+    _place.value = (_place.value - details.primaryDelta! / _width).clamp(
+      at - 1.0,
+      at + 1.0,
+    );
   }
 
   void _end(DragEndDetails details) {
     final at = _indexOf(widget.monday);
     // In weeks a second, toward later ones.
-    final velocity = -_direction * (details.primaryVelocity ?? 0) / _width;
+    final velocity = -(details.primaryVelocity ?? 0) / _width;
     final place = _place.value;
     var to = at;
     if ((place - at).abs() <= 1) {
@@ -1225,8 +1212,6 @@ class _WeekStripState extends State<_WeekStrip>
     if (to != at) widget.onTurned(to - at);
   }
 
-  void _cancel() => _settle(_indexOf(widget.monday), 0);
-
   /// Lets the strip go on to the week [to], at the finger's speed.
   void _settle(int to, double velocity) {
     _heading = to;
@@ -1236,7 +1221,13 @@ class _WeekStripState extends State<_WeekStrip>
     }
     _place
         .animateWith(
-          SpringSimulation(_spring, _place.value, to.toDouble(), velocity),
+          SpringSimulation(
+            // The spring the days below settle on, as pages do.
+            const ScrollPhysics().spring,
+            _place.value,
+            to.toDouble(),
+            velocity,
+          ),
         )
         .then((_) {
           // Exactly in place, where the spring leaves it a hair short.
@@ -1255,7 +1246,6 @@ class _WeekStripState extends State<_WeekStrip>
           onHorizontalDragStart: _start,
           onHorizontalDragUpdate: _update,
           onHorizontalDragEnd: _end,
-          onHorizontalDragCancel: _cancel,
           child: AnimatedBuilder(
             animation: _place,
             builder: (context, _) {
@@ -1270,7 +1260,7 @@ class _WeekStripState extends State<_WeekStrip>
                   )
                     Transform.translate(
                       key: ValueKey(index),
-                      offset: Offset(_direction * (index - place) * _width, 0),
+                      offset: Offset((index - place) * _width, 0),
                       child: SizedBox(
                         width: _width,
                         child: _weeks[index] ??= widget.week(_mondayAt(index)),
