@@ -103,11 +103,7 @@ class _TimetableState extends State<_Timetable>
 
   /// A week swiped to in the strip turns the days with it: the day on
   /// screen slides away as the new one comes in from the side of its week.
-  late final _turn = AnimationController(
-    vsync: this,
-    value: 1,
-    duration: _Motion.page,
-  );
+  late final _turn = AnimationController(vsync: this, value: 1);
 
   /// Which way the days turn: 1 to a later week, -1 to an earlier one.
   int _turnStep = 1;
@@ -269,8 +265,9 @@ class _TimetableState extends State<_Timetable>
 
   /// A week swiped to in the strip, [step] weeks on: the same day of it, or
   /// its Friday when that day is a weekend one with no lessons there. The
-  /// days turn with the strip, from the side the week lies on.
-  void _swipeWeek(int step) {
+  /// days turn with the strip, from the side the week lies on, on its spring
+  /// at its [speed], so the two arrive together.
+  void _swipeWeek(int step, double speed) {
     final from = selectedDay!;
     var day = DateTime(from.year, from.month, from.day + 7 * step);
     if (!_schoolDay(day)) {
@@ -288,11 +285,17 @@ class _TimetableState extends State<_Timetable>
       _anchorAt(day);
     });
     if (turn) {
-      _turn.forward(from: 0).then((_) {
-        if (!mounted) return;
-        setState(() => _leaving = null);
-        WidgetsBinding.instance.addPostFrameCallback((_) => _letGo());
-      });
+      _turn
+          .animateWith(
+            SpringSimulation(const ScrollPhysics().spring, 0, 1, speed),
+          )
+          .then((_) {
+            if (!mounted) return;
+            // Exactly in place, where the spring leaves it a hair short.
+            _turn.value = 1;
+            setState(() => _leaving = null);
+            WidgetsBinding.instance.addPostFrameCallback((_) => _letGo());
+          });
     }
     _loadWeekOf(day);
   }
@@ -306,7 +309,7 @@ class _TimetableState extends State<_Timetable>
         Tween(
           begin: leaving ? Offset.zero : Offset(step, 0),
           end: leaving ? Offset(-step, 0) : Offset.zero,
-        ).chain(CurveTween(curve: Curves.easeOutCubic)),
+        ),
       ),
       child: IgnorePointer(ignoring: leaving, child: days),
     );
@@ -1126,8 +1129,9 @@ class _WeekStrip extends StatefulWidget {
   /// A week's days, from its Monday.
   final Widget Function(DateTime monday) week;
 
-  /// A week swiped to: 1 the next, -1 the last.
-  final ValueChanged<int> onTurned;
+  /// A week swiped to: 1 the next, -1 the last, and the strip's speed on to
+  /// it as a share of the way left a second.
+  final void Function(int step, double speed) onTurned;
 
   @override
   State<_WeekStrip> createState() => _WeekStripState();
@@ -1209,7 +1213,9 @@ class _WeekStripState extends State<_WeekStrip>
       to = aim.round().clamp(at - 1, at + 1);
     }
     _settle(to, velocity);
-    if (to != at) widget.onTurned(to - at);
+    // None when the finger took it all the way.
+    final speed = velocity / (to - place);
+    if (to != at) widget.onTurned(to - at, speed.isFinite ? speed : 0);
   }
 
   /// Lets the strip go on to the week [to], at the finger's speed.

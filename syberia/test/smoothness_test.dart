@@ -564,6 +564,43 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
       });
 
+      testWidgets('the days below keep pace with the strip', (tester) async {
+        await open(tester);
+        final strip = chip(nextWednesday);
+        final title = find.text(_title(nextWednesday));
+        final drag = await tester.startGesture(
+          tester.getCenter(chip(wednesday)),
+        );
+        // Let go on the move, so the strip goes on at the finger's speed.
+        for (var step = 1; step <= 20; step++) {
+          await drag.moveBy(
+            const Offset(-10, 0),
+            timeStamp: Duration(milliseconds: 16 * step),
+          );
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        final stripFrom = tester.getRect(strip).left;
+        await drag.up(timeStamp: const Duration(milliseconds: 16 * 21));
+        final lefts = <(double, double)>[];
+        for (var frame = 0; frame < 20; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          lefts.add((tester.getRect(strip).left, tester.getRect(title).left));
+        }
+        await tester.pumpAndSettle();
+        final stripTo = tester.getRect(strip).left;
+        final titleTo = tester.getRect(title).left;
+        // The same share of the way gone, frame by frame: the days start a
+        // page off, the strip where the finger left it.
+        for (final (index, (stripAt, titleAt)) in lefts.indexed) {
+          expect(
+            (titleAt - titleTo) / 400,
+            closeTo((stripAt - stripTo) / (stripFrom - stripTo), 0.02),
+            reason: 'frame $index',
+          );
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+
       testWidgets('a day tapped as the strip settles leaves it moving', (
         tester,
       ) async {
