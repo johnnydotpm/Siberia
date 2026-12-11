@@ -194,7 +194,7 @@ void main() {
     final (controller, _) = await _open(tester, count: 14);
     final list = find
         .descendant(
-          of: find.byType(ListView),
+          of: find.byType(CustomScrollView),
           matching: find.byType(Scrollable),
         )
         .first;

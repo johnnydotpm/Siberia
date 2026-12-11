@@ -11,6 +11,7 @@ import 'package:flutter/cupertino.dart'
         CupertinoDatePickerMode,
         CupertinoIcons,
         CupertinoSlider,
+        CupertinoSliverRefreshControl,
         CupertinoTextThemeData,
         CupertinoTheme,
         CupertinoThemeData;

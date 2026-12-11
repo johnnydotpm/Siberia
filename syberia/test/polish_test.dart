@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:clock/clock.dart';
-import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
+import 'package:flutter/cupertino.dart'
+    show CupertinoActivityIndicator, CupertinoSliverRefreshControl;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +14,7 @@ import 'package:syberia/src/domain/librus_error.dart';
 import 'package:syberia/src/domain/models.dart';
 import 'package:syberia/src/state/app_controller.dart';
 import 'package:syberia/src/ui/glass/glass_platform.dart';
+import 'package:syberia/src/ui/glass/glass_shell.dart' show GlassLargeTitle;
 
 import 'support/now_card.dart';
 import 'support/test_clock.dart';
@@ -474,54 +478,135 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
-    for (final design in ['classic', 'glass']) {
-      testWidgets('in $design, the pull shows at the top, over the strip', (
-        tester,
-      ) async {
-        SharedPreferences.setMockInitialValues({
-          'app_design_v1': design,
-          'app_locale_v1': 'en',
-        });
-        if (design == 'glass') {
-          GlassPlatform.debugSetBackend(GlassBackend.rendered);
-          addTearDown(() => GlassPlatform.debugSetBackend(GlassBackend.none));
-        }
-        final repository = _Repository(_snapshot(lessons: _week(_monday)));
-        await _pump(tester, repository, tab: 1);
-        final pull = await tester.startGesture(
-          tester.getCenter(find.text('Przedmiot 0')),
-        );
-        for (var step = 0; step < 8; step++) {
-          await pull.moveBy(const Offset(0, 25));
-          await tester.pump(const Duration(milliseconds: 16));
-        }
-        final spinner = find.byWidgetPredicate(
-          (widget) =>
-              widget is RefreshProgressIndicator ||
-              widget is CupertinoActivityIndicator,
-        );
-        expect(spinner, findsOneWidget);
-        // Up where it is on every page: above the end of the week strip,
-        // not down by the lessons.
-        final strip = tester.getRect(
-          find.byKey(
-            ValueKey(
-              'timetable-day-${DateFormat('yyyy-MM-dd').format(_monday)}',
-            ),
-          ),
-        );
-        expect(tester.getCenter(spinner).dy, lessThan(strip.bottom));
-        // Further, far enough to set it off.
-        for (var step = 0; step < 20; step++) {
-          await pull.moveBy(const Offset(0, 40));
-          await tester.pump(const Duration(milliseconds: 16));
-        }
-        await pull.up();
-        await tester.pumpAndSettle();
-        expect(repository.syncs, 1);
-        await tester.pumpWidget(const SizedBox.shrink());
+    testWidgets('in classic, the pull shows at the top, over the strip', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({
+        'app_design_v1': 'classic',
+        'app_locale_v1': 'en',
       });
-    }
+      final repository = _Repository(_snapshot(lessons: _week(_monday)));
+      await _pump(tester, repository, tab: 1);
+      final pull = await tester.startGesture(
+        tester.getCenter(find.text('Przedmiot 0')),
+      );
+      for (var step = 0; step < 8; step++) {
+        await pull.moveBy(const Offset(0, 25));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final spinner = find.byType(RefreshProgressIndicator);
+      expect(spinner, findsOneWidget);
+      // Up where it is on every page: above the end of the week strip,
+      // not down by the lessons.
+      final strip = tester.getRect(
+        find.byKey(
+          ValueKey('timetable-day-${DateFormat('yyyy-MM-dd').format(_monday)}'),
+        ),
+      );
+      expect(tester.getCenter(spinner).dy, lessThan(strip.bottom));
+      // Further, far enough to set it off.
+      for (var step = 0; step < 20; step++) {
+        await pull.moveBy(const Offset(0, 40));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await pull.up();
+      await tester.pumpAndSettle();
+      expect(repository.syncs, 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('in glass, the pull opens a gap under the day that holds '
+        'until the sync is done', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'app_design_v1': 'glass',
+        'app_locale_v1': 'en',
+      });
+      GlassPlatform.debugSetBackend(GlassBackend.rendered);
+      addTearDown(() => GlassPlatform.debugSetBackend(GlassBackend.none));
+      final repository = _Repository(_snapshot(lessons: _week(_monday)))
+        ..hold = Completer<void>();
+      await _pump(tester, repository, tab: 1);
+      final lesson = find.text('Przedmiot 0');
+      final rest = tester.getRect(lesson).top;
+      final heading = find.text(_title(_monday));
+      // The one the pull shows, not the one in the bar's sync button.
+      final spinner = find.descendant(
+        of: find.byType(CupertinoSliverRefreshControl),
+        matching: find.byType(CupertinoActivityIndicator),
+      );
+      final pull = await tester.startGesture(tester.getCenter(lesson));
+      for (var step = 0; step < 8; step++) {
+        await pull.moveBy(const Offset(0, 25));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(spinner, findsOneWidget);
+      // In the gap the pull opens: under the day's date, above its lessons,
+      // over neither.
+      final shown = tester.getRect(spinner);
+      expect(shown.top, greaterThanOrEqualTo(tester.getRect(heading).bottom));
+      expect(shown.bottom, lessThanOrEqualTo(tester.getRect(lesson).top));
+      for (var step = 0; step < 20; step++) {
+        await pull.moveBy(const Offset(0, 40));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await pull.up();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(repository.syncs, 1);
+      // While the sync runs, the lessons stay down with the spinner above.
+      expect(spinner, findsOneWidget);
+      expect(tester.getRect(lesson).top, greaterThan(rest + 40));
+      expect(
+        tester.getRect(spinner).bottom,
+        lessThanOrEqualTo(tester.getRect(lesson).top),
+      );
+      // Then it goes, and the day comes back up.
+      repository.hold!.complete();
+      await tester.pumpAndSettle();
+      expect(spinner, findsNothing);
+      expect(tester.getRect(lesson).top, moreOrLessEquals(rest));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('in glass, a page pulled shows the spinner under the bar, '
+        'above its title', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'app_design_v1': 'glass',
+        'app_locale_v1': 'en',
+      });
+      GlassPlatform.debugSetBackend(GlassBackend.rendered);
+      addTearDown(() => GlassPlatform.debugSetBackend(GlassBackend.none));
+      final repository = _Repository(_snapshot())..hold = Completer<void>();
+      await _pump(tester, repository, tab: 2);
+      final title = find.byType(GlassLargeTitle);
+      final rest = tester.getRect(title).top;
+      final bar = MediaQuery.paddingOf(tester.element(title)).top;
+      // The one the pull shows, not the one in the bar's sync button.
+      final spinner = find.descendant(
+        of: find.byType(CupertinoSliverRefreshControl),
+        matching: find.byType(CupertinoActivityIndicator),
+      );
+      final pull = await tester.startGesture(tester.getCenter(title));
+      for (var step = 0; step < 28; step++) {
+        await pull.moveBy(const Offset(0, 25));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await pull.up();
+      await tester.pump(const Duration(seconds: 1));
+      expect(repository.syncs, 1);
+      expect(spinner, findsOneWidget);
+      expect(tester.getRect(spinner).top, greaterThanOrEqualTo(bar));
+      expect(
+        tester.getRect(spinner).bottom,
+        lessThanOrEqualTo(tester.getRect(title).top),
+      );
+      expect(tester.getRect(title).top, greaterThan(rest + 40));
+      repository.hold!.complete();
+      await tester.pumpAndSettle();
+      expect(spinner, findsNothing);
+      expect(tester.getRect(title).top, moreOrLessEquals(rest));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
   });
 
   group('smoothness', () {
@@ -748,6 +833,9 @@ class _Repository extends AppRepository {
 
   /// What the next sync throws.
   Object? failure;
+
+  /// While set and not done, a sync waits for it.
+  Completer<void>? hold;
   var syncs = 0;
   final opened = <String>[];
 
@@ -757,6 +845,7 @@ class _Repository extends AppRepository {
   @override
   Future<AppSnapshot> sync(AppSnapshot current) async {
     syncs++;
+    await hold?.future;
     if (failure case final error?) throw error;
     return data = next ?? current;
   }

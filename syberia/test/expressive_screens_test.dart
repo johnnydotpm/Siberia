@@ -108,7 +108,10 @@ void main() {
       matching: find.byType(AnimatedOpacity),
     );
     expect(tester.widget<AnimatedOpacity>(barTitle).opacity, 0);
-    await tester.drag(find.byType(ListView).last, const Offset(0, -300));
+    await tester.drag(
+      find.byType(CustomScrollView).last,
+      const Offset(0, -300),
+    );
     await settle(tester);
     expect(tester.widget<AnimatedOpacity>(barTitle).opacity, 1);
   });

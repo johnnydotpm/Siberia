@@ -634,22 +634,79 @@ class _Refresh extends StatelessWidget {
   final Future<void> Function()? onRefresh;
 
   /// Whether the list pulled is deeper down, as a day inside the timetable's
-  /// pages: the indicator still comes at the top of the page, under the bar.
+  /// pages: Material's indicator still comes at the top of the page, under
+  /// the bar.
   final bool nested;
 
   @override
-  Widget build(BuildContext context) => RefreshIndicator.adaptive(
-    // A tap felt the moment the pull takes, as in the system apps.
-    onRefresh: () {
+  Widget build(BuildContext context) {
+    Future<void> refresh() {
+      // A tap felt the moment the pull takes, as in the system apps.
       HapticFeedback.mediumImpact();
       return (onRefresh ?? controller.sync)();
-    },
-    notificationPredicate: nested
-        ? (notification) => notification.metrics.axis == Axis.vertical
-        : defaultScrollNotificationPredicate,
-    // Under a glass top bar the indicator would otherwise appear behind it.
-    edgeOffset: _chromeInsets(context).top,
-    child: child,
+    }
+
+    // As on iOS, the pull opens a gap above the content with the spinner in
+    // it, held open until the refresh is done; the page's scroll views make
+    // it with [_refreshSliver]. That is wherever the app looks like iOS: in
+    // the glass design everywhere, in any design on an iPhone.
+    if (_pullsLikeIos(context)) {
+      return _RefreshScope(onRefresh: refresh, child: child);
+    }
+    return RefreshIndicator(
+      onRefresh: refresh,
+      notificationPredicate: nested
+          ? (notification) => notification.metrics.axis == Axis.vertical
+          : defaultScrollNotificationPredicate,
+      // Under a glass top bar the indicator would otherwise appear behind it.
+      edgeOffset: _chromeInsets(context).top,
+      child: child,
+    );
+  }
+}
+
+/// Whether a pull to refresh works as on iOS here.
+bool _pullsLikeIos(BuildContext context) =>
+    switch (Theme.of(context).platform) {
+      TargetPlatform.iOS || TargetPlatform.macOS => true,
+      _ => false,
+    };
+
+/// What a pull on the page refreshes, for its scroll views.
+class _RefreshScope extends InheritedWidget {
+  const _RefreshScope({required this.onRefresh, required super.child});
+
+  final Future<void> Function() onRefresh;
+
+  static _RefreshScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_RefreshScope>();
+
+  @override
+  bool updateShouldNotify(_RefreshScope oldWidget) =>
+      oldWidget.onRefresh != onRefresh;
+}
+
+/// The first sliver of a scroll view that refreshes when pulled, as on iOS:
+/// the gap the pull opens shows the spinner and stays open until the refresh
+/// is done. Null where the page does not refresh that way.
+///
+/// [hidden] is how much of the view's top lies under the bars. The spinner
+/// moves down by as much, into the part of the gap that can be seen.
+Widget? _refreshSliver(BuildContext context, {double hidden = 0}) {
+  final scope = _RefreshScope.maybeOf(context);
+  if (scope == null) return null;
+  return CupertinoSliverRefreshControl(
+    onRefresh: scope.onRefresh,
+    builder: (context, mode, pulled, trigger, extent) => Transform.translate(
+      offset: Offset(0, hidden),
+      child: CupertinoSliverRefreshControl.buildRefreshIndicator(
+        context,
+        mode,
+        pulled,
+        trigger,
+        extent,
+      ),
+    ),
   );
 }
 
@@ -702,35 +759,54 @@ class _PageList extends StatelessWidget {
     final scope = GlassPageScope.maybeOf(context);
     if (scope == null) {
       final expressiveTitle = ExpressivePageScope.maybeOf(context)?.largeTitle;
-      return ListView(
+      return CustomScrollView(
         // A search field's keyboard goes once the list is moved.
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: padding,
-        children: [
-          if (expressiveTitle != null) ExpressiveLargeTitle(expressiveTitle),
-          ...contents,
+        slivers: [
+          ?_refreshSliver(context),
+          SliverPadding(
+            padding: padding,
+            sliver: SliverList.list(
+              children: [
+                if (expressiveTitle != null)
+                  ExpressiveLargeTitle(expressiveTitle),
+                ...contents,
+              ],
+            ),
+          ),
         ],
       );
     }
     final insets = MediaQuery.paddingOf(context);
     final title = scope.largeTitle;
-    return ListView(
+    return CustomScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: padding.copyWith(
-        // The title brings its own spacing below the bar.
-        top: (title == null ? padding.top : 0) + insets.top,
-        bottom: padding.bottom + insets.bottom,
-      ),
-      children: [
-        if (title != null)
-          Padding(
-            // Titles keep the system margin whatever the page's own padding.
-            padding: EdgeInsets.symmetric(
-              horizontal: math.max(0.0, GlassLargeTitle.margin - padding.left),
-            ),
-            child: this.title ?? GlassLargeTitle(title),
+      slivers: [
+        ?_refreshSliver(context, hidden: insets.top),
+        SliverPadding(
+          padding: padding.copyWith(
+            // The title brings its own spacing below the bar.
+            top: (title == null ? padding.top : 0) + insets.top,
+            bottom: padding.bottom + insets.bottom,
           ),
-        ...contents,
+          sliver: SliverList.list(
+            children: [
+              if (title != null)
+                Padding(
+                  // Titles keep the system margin whatever the page's own
+                  // padding.
+                  padding: EdgeInsets.symmetric(
+                    horizontal: math.max(
+                      0.0,
+                      GlassLargeTitle.margin - padding.left,
+                    ),
+                  ),
+                  child: this.title ?? GlassLargeTitle(title),
+                ),
+              ...contents,
+            ],
+          ),
+        ),
       ],
     );
   }

@@ -464,8 +464,9 @@ class _TimetableState extends State<_Timetable> {
         ],
       ),
     );
-    // A pull on a day refreshes. The indicator comes at the top, under the
-    // bar, as on the other pages, not below the strip and the date.
+    // A pull on a day refreshes. Material's indicator comes at the top, under
+    // the bar, as on the other pages; as on iOS, the gap the pull opens under
+    // the day's date shows the spinner.
     return _Refresh(
       controller: widget.controller,
       onRefresh: _refresh,
@@ -749,12 +750,19 @@ class _TimetableDayState extends State<_TimetableDay> {
       ),
       Expanded(
         // Pulled down, the timetable refreshes; so it moves even when the
-        // day fits.
-        child: SingleChildScrollView(
+        // day fits. As on iOS, the spinner shows in the gap under the date.
+        child: CustomScrollView(
           controller: _scroll,
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: widget.padding,
-          child: widget.builder(context, _focusKey),
+          slivers: [
+            ?_refreshSliver(context),
+            SliverPadding(
+              padding: widget.padding,
+              sliver: SliverToBoxAdapter(
+                child: widget.builder(context, _focusKey),
+              ),
+            ),
+          ],
         ),
       ),
     ],
