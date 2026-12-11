@@ -57,6 +57,29 @@ AppSnapshot _mail(AppSnapshot data) => data.copyWith(
   ],
 );
 
+/// [data] with no grades and only [attendance].
+AppSnapshot _records(
+  AppSnapshot data, {
+  required List<AttendanceRecord> attendance,
+}) => AppSnapshot(
+  profile: data.profile,
+  providerData: data.providerData,
+  moduleErrors: data.moduleErrors,
+  attendanceComplete: data.attendanceComplete,
+  lessons: data.lessons,
+  grades: const [],
+  events: data.events,
+  messages: data.messages,
+  messagesError: data.messagesError,
+  sentMessages: data.sentMessages,
+  attendance: attendance,
+  announcements: data.announcements,
+  notices: data.notices,
+  freeDays: data.freeDays,
+  luckyNumbers: data.luckyNumbers,
+  lastSync: data.lastSync,
+);
+
 /// How opaque and how large [finder] is drawn, through every fade and
 /// scale above it.
 (double, double) _look(WidgetTester tester, Finder finder) {
@@ -238,6 +261,102 @@ void main() {
     expect(grids, findsNWidgets(2));
     await tester.pumpAndSettle();
     expect(grids, findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('another empty day keeps its line still; a day with entries '
+      'fades in', (tester) async {
+    final today = DateTime(
+      clock.now().year,
+      clock.now().month,
+      clock.now().day,
+    );
+    DateTime day(int offset) =>
+        DateTime(today.year, today.month, today.day + offset);
+    final controller = await _app(
+      change: (data) => data.copyWith(
+        events: [
+          SchoolEvent(
+            id: 'e1',
+            title: 'Sprawdzian',
+            subject: 'Matematyka',
+            date: day(2),
+            kind: EventKind.exam,
+          ),
+        ],
+      ),
+    );
+    controller.selectTab(3);
+    await _pump(tester, controller);
+    Future<void> pick(DateTime date) async {
+      await tester.tap(
+        find.byKey(ValueKey('events-day-${date.toIso8601String()}')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+
+    final empty = find.byKey(const ValueKey('events-day-empty'));
+    // From an empty day to another one, and to the same day again: the line
+    // that says so stays as it is.
+    await pick(day(1));
+    expect(_look(tester, empty).$1, 1);
+    await pick(day(1));
+    expect(_look(tester, empty).$1, 1);
+    // What the day has fades in, and so does the line after it.
+    await pick(day(2));
+    expect(_look(tester, find.text('Sprawdzian').first).$1, lessThan(1));
+    await tester.pumpAndSettle();
+    await pick(day(1));
+    expect(_look(tester, empty).$1, lessThan(1));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a semester or period that shows the same stays still', (
+    tester,
+  ) async {
+    final controller = await _app(
+      change: (data) => _records(
+        data,
+        attendance: [
+          AttendanceRecord(
+            id: 'a1',
+            date: clock.now().subtract(const Duration(days: 1)),
+            lessonNumber: 1,
+            subject: 'Matematyka',
+            type: 'Nieobecność',
+            symbol: 'nb',
+            kind: AttendanceKind.absent,
+          ),
+        ],
+      ),
+    );
+    controller.selectTab(2);
+    await _pump(tester, controller);
+    // No grades in either semester: the line saying so stays as it is.
+    await tester.tap(find.text('Semester 2'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(_look(tester, find.text('No grades this semester')).$1, 1);
+    await tester.pumpAndSettle();
+
+    // Every entry is in the first semester, so it and the year are one.
+    controller.selectTab(6);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Semester 1'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(_look(tester, find.text('Matematyka').last).$1, 1);
+    // The second has nothing, so the change fades in.
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Semester 2'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(find.text('Matematyka'), findsNothing);
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

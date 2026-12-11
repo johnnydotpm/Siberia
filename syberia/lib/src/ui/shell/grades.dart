@@ -57,8 +57,13 @@ class _GradesState extends State<_Grades>
                   selected: {selected},
                   onSelectionChanged: (selection) {
                     HapticFeedback.selectionClick();
+                    final coming = allGrades
+                        .where((grade) => grade.semester == selection.first)
+                        .toList(growable: false);
                     setState(() => semester = selection.first);
-                    refade();
+                    // Two semesters without grades show the same line,
+                    // which stays still.
+                    if (!listEquals(grades, coming)) refade();
                   },
                 ),
               ),
