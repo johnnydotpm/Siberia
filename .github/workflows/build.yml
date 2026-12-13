@@ -27,6 +27,11 @@ on:
         required: false
         type: boolean
         default: false
+      build_windows:
+        description: Build the Windows app
+        required: false
+        type: boolean
+        default: false
       capture_ios_controls:
         description: Record iOS 26's switches and segmented controls on the simulator
         required: false
@@ -189,6 +194,42 @@ jobs:
         with:
           name: siberiagb-ios
           path: syberia/build/ipa/SiberiaGB-unsigned.ipa
+          if-no-files-found: error
+
+  windows:
+    name: Windows app
+    if: github.event_name == 'workflow_dispatch' && inputs.build_windows
+    needs: quality
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: syberia
+    steps:
+      - uses: actions/checkout@v4
+      # flutter-action unpacks the SDK with unzip in Git Bash, which the
+      # Windows image no longer ships.
+      - name: Make unzip available
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip --no-progress -y
+          }
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.4"
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - name: Build and package Windows
+        shell: pwsh
+        run: |
+          $appVersion = (Select-String -Path pubspec.yaml -Pattern '^version: ([^+]*)').Matches[0].Groups[1].Value
+          flutter build windows --release --dart-define="APP_VERSION=$appVersion" --dart-define="GIT_COMMIT=$env:GITHUB_SHA" --dart-define="DIARY_PLUGIN_SOURCE=$env:DIARY_PLUGIN_SOURCE"
+          Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "SiberiaGB-Windows-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: siberiagb-windows
+          path: syberia/SiberiaGB-Windows-x64.zip
           if-no-files-found: error
 
   ios-capture:
