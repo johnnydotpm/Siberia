@@ -81,7 +81,34 @@ jobs:
             ios/SiberiaWidget/HomeWidgetStore.swift \
             ios/SiberiaWidget/WidgetOptions.swift \
             ios/SiberiaWidget/SiberiaWidget.swift \
-            ios/SiberiaWidget/SchoolWidgets.swift
+            ios/SiberiaWidget/SchoolWidgets.swift \
+            ios/SiberiaWidget/LessonActivityAttributes.swift \
+            ios/SiberiaWidget/LessonLiveActivity.swift
+      - name: Check the Live Activity channel against a stand-in for Flutter
+        working-directory: syberia
+        run: |
+          stub="$RUNNER_TEMP/flutter-stub"
+          mkdir -p "$stub"
+          cat > "$stub/Flutter.swift" <<'SWIFT'
+          import Foundation
+          typealias FlutterResult = (Any?) -> Void
+          let FlutterMethodNotImplemented = NSObject()
+          protocol FlutterBinaryMessenger {}
+          protocol FlutterPluginRegistrar { func messenger() -> FlutterBinaryMessenger }
+          protocol FlutterPluginRegistry { func registrar(forPlugin: String) -> FlutterPluginRegistrar? }
+          final class FlutterMethodCall { let method = ""; let arguments: Any? = nil }
+          final class FlutterError { init(code: String, message: String?, details: Any?) {} }
+          final class FlutterMethodChannel {
+            init(name: String, binaryMessenger: FlutterBinaryMessenger) {}
+            func setMethodCallHandler(_ handler: ((FlutterMethodCall, @escaping FlutterResult) -> Void)?) {}
+          }
+          SWIFT
+          sed '/^import Flutter$/d' ios/Runner/LiveActivityPlugin.swift > "$stub/LiveActivityPlugin.swift"
+          xcrun --sdk iphonesimulator swiftc -typecheck -parse-as-library \
+            -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" \
+            -target "$(uname -m)-apple-ios15.0-simulator" \
+            "$stub/Flutter.swift" "$stub/LiveActivityPlugin.swift" \
+            ios/SiberiaWidget/LessonActivityAttributes.swift
 
   android:
     name: Android release APK

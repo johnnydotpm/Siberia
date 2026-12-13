@@ -102,6 +102,7 @@ class AppRepository {
   /// Where a version before profiles kept its one student.
   static const _legacyProfileKey = 'active_profile_v1';
   static const _autoSyncKey = 'auto_sync_on_open_v1';
+  static const _liveActivityKey = 'live_activity_v1';
   static const _sidebarFoldedKey = 'desktop_sidebar_folded_v1';
   static const _credentialKey = 'active_profile_credential';
   static const _localeKey = 'app_locale_v1';
@@ -1164,6 +1165,19 @@ class AppRepository {
 
   Future<void> saveAutoSyncOnOpen(bool enabled) async =>
       (await _preferences).setBool(_autoSyncKey, enabled);
+
+  /// Whether the iPhone shows the lesson Live Activity.
+  Future<bool> loadLiveActivity() async =>
+      (await _preferences).getBool(_liveActivityKey) ?? true;
+
+  /// Like [loadLiveActivity], read from disk anew for background isolates.
+  Future<bool> reloadLiveActivity() async {
+    await (await _preferences).reload();
+    return loadLiveActivity();
+  }
+
+  Future<void> saveLiveActivity(bool enabled) async =>
+      (await _preferences).setBool(_liveActivityKey, enabled);
 
   /// Whether the sidebar of the desktop layout shows only its icons.
   Future<bool> loadSidebarFolded() async =>

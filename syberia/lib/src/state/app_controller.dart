@@ -26,6 +26,7 @@ import '../domain/together.dart'
 import '../home_widget.dart';
 import '../home_widget.dart' as home_widget show displaySubject;
 import '../l10n/app_localizations.dart';
+import '../live_activity.dart';
 import '../ui/glass/glass_quality.dart';
 import '../school_notifications.dart';
 import '../test_reminders.dart';
@@ -50,6 +51,7 @@ class AppController extends ChangeNotifier {
     this.notifications,
     this.backgroundScheduling,
     this.homeWidget,
+    this.liveActivity,
   });
 
   final AppRepository _repository;
@@ -57,6 +59,9 @@ class AppController extends ChangeNotifier {
   final SchoolNotificationService? notifications;
   final Future<void> Function(bool enabled)? backgroundScheduling;
   final HomeWidgetBridge? homeWidget;
+
+  /// The lesson Live Activity on the iPhone's lock screen.
+  final LiveActivityBridge? liveActivity;
   AppSnapshot? _snapshot;
   List<SchoolProfile> _profiles = const [];
   Set<String> _profileNews = const {};
@@ -111,6 +116,8 @@ class AppController extends ChangeNotifier {
   SchoolNotificationSettings _notificationSettings =
       const SchoolNotificationSettings();
   bool _autoSyncOnOpen = true;
+  bool _liveActivityOn = true;
+  Timer? _liveActivityTimer;
   bool _sidebarFolded = false;
 
   /// Whether every profile in the view together is shown at once.
@@ -578,6 +585,9 @@ class AppController extends ChangeNotifier {
   SchoolNotificationSettings get notificationSettings => _notificationSettings;
   bool get autoSyncOnOpen => _autoSyncOnOpen;
 
+  /// Whether the iPhone shows the lesson Live Activity.
+  bool get liveActivityOn => _liveActivityOn;
+
   /// Whether the sidebar of the desktop layout shows only its icons.
   bool get sidebarFolded => _sidebarFolded;
 
@@ -635,6 +645,7 @@ class AppController extends ChangeNotifier {
     _todayTiles = await _repository.loadTodayTiles();
     _excuseSignature = await _repository.loadExcuseSignature();
     _autoSyncOnOpen = await _repository.loadAutoSyncOnOpen();
+    _liveActivityOn = await _repository.loadLiveActivity();
     _sidebarFolded = await _repository.loadSidebarFolded();
   }
 
@@ -723,6 +734,7 @@ class AppController extends ChangeNotifier {
   /// written right after it, from the state of then, so the last state
   /// always lands last and a burst of changes writes once more, not each.
   void _updateHomeWidget() {
+    refreshLiveActivity();
     if (homeWidget == null) return;
     if (_homeWidgetWriting) {
       _homeWidgetAgain = true;
@@ -950,6 +962,7 @@ class AppController extends ChangeNotifier {
     _disposed = true;
     _repository.cancelUpdateDownload();
     _homeWidgetDebounce?.cancel();
+    _liveActivityTimer?.cancel();
     _glassDensity.dispose();
     super.dispose();
   }
@@ -1139,6 +1152,50 @@ class AppController extends ChangeNotifier {
     await configureBackground();
   }
 
+  Future<void> setLiveActivity(bool enabled) async {
+    if (_liveActivityOn == enabled) return;
+    _liveActivityOn = enabled;
+    notifyListeners();
+    refreshLiveActivity();
+    await _repository.saveLiveActivity(enabled);
+  }
+
+  /// Shows the lesson of now on the Live Activity, or ends it, and comes
+  /// back when the lesson or break ends. iOS starts an activity only while
+  /// the app is on screen, so the app calls this again when it comes back.
+  void refreshLiveActivity() {
+    final bridge = liveActivity;
+    if (bridge == null || !bridge.supported || _disposed) return;
+    _liveActivityTimer?.cancel();
+    _liveActivityTimer = null;
+    final data = _snapshot;
+    if (data == null) return;
+    final now = clock.now();
+    final state = _liveActivityOn && (isDemo || data.profile.connected)
+        ? buildLiveLessonState(
+            data,
+            now,
+            AppLocalizations(_locale ?? PlatformDispatcher.instance.locale),
+            shortNames: _subjectShortNames,
+          )
+        : null;
+    unawaited(
+      bridge
+          .show(state, profile: activeProfile?.id ?? '')
+          .catchError((Object _) => false),
+    );
+    if (!_liveActivityOn) return;
+    // At the end of the lesson or break, or to see whether the day's
+    // first lesson is near.
+    final wait = state == null
+        ? const Duration(minutes: 15)
+        : state.to.difference(now) + const Duration(seconds: 1);
+    _liveActivityTimer = Timer(
+      wait < const Duration(seconds: 1) ? const Duration(seconds: 1) : wait,
+      refreshLiveActivity,
+    );
+  }
+
   Future<void> setSidebarFolded(bool folded) async {
     if (_sidebarFolded == folded) return;
     _sidebarFolded = folded;
@@ -1274,6 +1331,7 @@ class AppController extends ChangeNotifier {
       service,
       null,
       homeWidget: homeWidget,
+      liveActivity: liveActivity,
       source: 'manual',
     );
     await refreshProfiles();

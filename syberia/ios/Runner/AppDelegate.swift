@@ -21,6 +21,7 @@ import workmanager_apple
     WorkmanagerPlugin.setPluginRegistrantCallback { registry in
       GeneratedPluginRegistrant.register(with: registry)
       HomeWidget.register(with: registry)
+      LiveLessons.register(with: registry)
     }
     UNUserNotificationCenter.current().delegate = self as UNUserNotificationCenterDelegate
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
@@ -30,6 +31,7 @@ import workmanager_apple
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     LiquidGlass.register(with: engineBridge.pluginRegistry)
     HomeWidget.register(with: engineBridge.pluginRegistry)
+    LiveLessons.register(with: engineBridge.pluginRegistry)
     VpnStatus.register(with: engineBridge.pluginRegistry)
   }
 }
