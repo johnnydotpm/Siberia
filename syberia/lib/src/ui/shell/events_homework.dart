@@ -35,6 +35,9 @@ class _EventsState extends State<_Events>
         DateTime(item.date.year, item.date.month, item.date.day),
     };
     final colors = Theme.of(context).colorScheme;
+    final brightness = Theme.of(context).brightness;
+    final freeDays = widget.controller.snapshot.freeDays;
+    final selectedFree = _freeDaysOn(freeDays, selected);
     return _Refresh(
       controller: widget.controller,
       child: _PageList(
@@ -56,21 +59,41 @@ class _EventsState extends State<_Events>
                   final coming = events
                       .where((item) => _sameDay(item.date, value))
                       .toList();
+                  final comingFree = _freeDaysOn(freeDays, value);
                   setState(() => selected = value);
                   // Only what changes fades in: another day with nothing
                   // on it keeps its line still.
-                  if (!listEquals(shown, coming)) refade();
+                  if (!listEquals(shown, coming) ||
+                      !listEquals(selectedFree, comingFree)) {
+                    refade();
+                  }
                 },
-                dayOf: (date) => _CalendarDay(
-                  key: ValueKey('events-day-${date.toIso8601String()}'),
-                  dot: eventDays.contains(date) ? colors.primary : null,
-                ),
+                // Days off in the warm tone of holidays, the class's own
+                // in the calendar's other tone, as their cards are.
+                dayOf: (date) {
+                  final free = _freeDaysOn(freeDays, date).firstOrNull;
+                  return _CalendarDay(
+                    key: ValueKey('events-day-${date.toIso8601String()}'),
+                    background: free == null
+                        ? null
+                        : SubjectColors.tone(
+                            free.kind == FreeDayKind.school ? 46 : 172,
+                            brightness,
+                          ).background,
+                    dot: eventDays.contains(date) ? colors.primary : null,
+                  );
+                },
               ),
             ),
           ),
           const SizedBox(height: _Space.section),
           _Heading(context.tr('selectedDay')),
           const SizedBox(height: _Space.heading),
+          // The days off the chosen day is one of, above its entries.
+          for (final free in selectedFree) ...[
+            fading(_FreeDayCard(free)),
+            const SizedBox(height: _Space.item),
+          ],
           // Another day's entries fade in.
           if (selectedEvents.isEmpty)
             // One quiet line: the coming events below stay in sight.
