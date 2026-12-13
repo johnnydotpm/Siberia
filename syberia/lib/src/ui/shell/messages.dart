@@ -527,16 +527,26 @@ class _MessagesState extends State<_Messages> {
           child: _Refresh(
             controller: controller,
             onRefresh: refresh,
-            child: ListView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: EdgeInsets.fromLTRB(
-                _Space.page,
-                0,
-                _Space.page,
-                // Clear of Expressive's writing button and floating toolbar.
-                _Space.page + insets.bottom + (expressive ? 88 : 0),
+            child: Builder(
+              // Below the scope the refresh gives.
+              builder: (context) => CustomScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                slivers: [
+                  ?_refreshSliver(context),
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      _Space.page,
+                      0,
+                      _Space.page,
+                      // Clear of Expressive's writing button and floating
+                      // toolbar.
+                      _Space.page + insets.bottom + (expressive ? 88 : 0),
+                    ),
+                    sliver: SliverList.list(children: tiles),
+                  ),
+                ],
               ),
-              children: tiles,
             ),
           ),
         ),

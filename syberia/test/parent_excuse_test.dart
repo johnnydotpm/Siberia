@@ -723,6 +723,10 @@ void main() {
         ('Odrzucone', JustificationState.rejected),
         ('pending', JustificationState.pending),
         ('Oczekuje', JustificationState.pending),
+        // The words Librus's own app reads.
+        ('send', JustificationState.pending),
+        ('accept', JustificationState.accepted),
+        ('reject', JustificationState.rejected),
         ('', JustificationState.unknown),
         ('cośinnego', JustificationState.unknown),
       ]) {

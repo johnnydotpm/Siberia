@@ -52,8 +52,14 @@ class _EventsState extends State<_Events>
                 last: DateTime(today.year + 3, 12, 31),
                 onMonthChanged: (value) => setState(() => month = value),
                 onDaySelected: (value) {
+                  final shown = selectedEvents.toList();
+                  final coming = events
+                      .where((item) => _sameDay(item.date, value))
+                      .toList();
                   setState(() => selected = value);
-                  refade();
+                  // Only what changes fades in: another day with nothing
+                  // on it keeps its line still.
+                  if (!listEquals(shown, coming)) refade();
                 },
                 dayOf: (date) => _CalendarDay(
                   key: ValueKey('events-day-${date.toIso8601String()}'),
