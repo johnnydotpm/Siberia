@@ -507,7 +507,7 @@ class AppController extends ChangeNotifier {
 
   /// Whether [tile] shows on Today. The figures go with the summary
   /// block, the lucky number with its own block. The days to the days off
-  /// show while the calendar has days off ahead.
+  /// show while the calendar has days off still to come.
   bool showsTodayTile(TodayTile tile) => switch (tile) {
     TodayTile.lucky => todayLayout.shows(TodayBlock.luckyNumber),
     TodayTile.daysOff =>
@@ -521,7 +521,7 @@ class AppController extends ChangeNotifier {
     final now = clock.now();
     final today = DateTime(now.year, now.month, now.day);
     return snapshot.freeDays.any(
-      (day) => day.wholeDays && !day.to.isBefore(today),
+      (day) => day.wholeDays && day.from.isAfter(today),
     );
   }
 

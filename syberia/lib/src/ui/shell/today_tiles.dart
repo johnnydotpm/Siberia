@@ -412,8 +412,8 @@ Widget _tileOf(
   }
 }
 
-/// How many days are left until the next days off, or how many of them are
-/// left while they are on. With none in the calendar, a dash.
+/// How many days are left until the next days off; with none to come, a
+/// dash. Days off under way are the lesson card's to tell.
 class _DaysOffTodayTile extends StatelessWidget {
   const _DaysOffTodayTile(this.facts, {this.onTap, super.key});
   final _TileFacts facts;
@@ -423,7 +423,12 @@ class _DaysOffTodayTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final now = facts.now;
     final today = DateTime(now.year, now.month, now.day);
-    final day = _nextFreeDays(facts.controller.snapshot.freeDays, now);
+    final day =
+        (facts.controller.snapshot.freeDays
+                .where((day) => day.wholeDays && day.from.isAfter(today))
+                .toList()
+              ..sort((a, b) => a.from.compareTo(b.from)))
+            .firstOrNull;
     final tone = SubjectColors.tone(46, Theme.of(context).brightness);
     final icon = AppIcon(
       Icons.beach_access_rounded,
@@ -439,19 +444,15 @@ class _DaysOffTodayTile extends StatelessWidget {
         onTap: onTap,
       );
     }
-    final on = day.covers(today);
-    final days = on
-        ? calendarDaysBetween(today, day.to) + 1
-        : calendarDaysBetween(today, day.from);
     final name = day.name.isEmpty
         ? context.tr(
             day.kind == FreeDayKind.school ? 'freeDaySchool' : 'freeDayClass',
           )
         : _capitalize(day.name);
     return _SmallTile(
-      label: context.tr(on ? 'tileDaysOffLeft' : 'tileDaysOff'),
+      label: context.tr('tileDaysOff'),
       mark: day.source,
-      value: _plural(context, days, 'days'),
+      value: _plural(context, calendarDaysBetween(today, day.from), 'days'),
       trailing: icon,
       caption: name,
       onTap: onTap,

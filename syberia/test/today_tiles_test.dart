@@ -32,6 +32,8 @@ void main() {
         '-messages:small:0:1',
         'grades:small:1:1',
         'attendance:small:1:2',
+        // Not on Today until days off are coming: no place yet.
+        'daysOff:small',
       ]);
       expect(TodayTiles.decode(tiles.encode()), tiles);
     });
@@ -50,6 +52,8 @@ void main() {
         'lucky:small:0:2',
         '-grades:small',
         'messages:small:1:2',
+        // Added in a later version: last, small and shown.
+        'daysOff:small:0:3',
       ]);
     });
 
@@ -65,6 +69,7 @@ void main() {
         TodayTile.attendance: (column: 1, row: 1),
         TodayTile.messages: (column: 0, row: 2),
         TodayTile.lucky: (column: 1, row: 2),
+        TodayTile.daysOff: (column: 0, row: 3),
       });
     });
 
@@ -194,7 +199,13 @@ void main() {
       expect(controller.showsTodayTile(TodayTile.lucky), isFalse);
       await controller.addTodayTile(TodayTile.lucky);
       expect(controller.todayLayout.shows(TodayBlock.luckyNumber), isTrue);
-      expect(controller.todayTiles.tiles.last.tile, TodayTile.lucky);
+      expect(
+        controller.todayTiles.tiles
+            .where((entry) => controller.showsTodayTile(entry.tile))
+            .last
+            .tile,
+        TodayTile.lucky,
+      );
     });
 
     test('a figure added with the summary off comes back alone', () async {
