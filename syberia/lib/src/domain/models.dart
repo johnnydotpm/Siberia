@@ -597,7 +597,8 @@ class TodayTiles {
       TodayTile.attendance: (column: 1, row: 0),
       TodayTile.messages: (column: 0, row: 1),
       TodayTile.lucky: (column: 1, row: 1),
-      TodayTile.daysOff: (column: 0, row: 2),
+      // The days to the days off come and go with them: they take the
+      // first place free when they show.
     },
   );
 

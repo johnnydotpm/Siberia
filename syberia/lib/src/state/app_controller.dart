@@ -506,10 +506,24 @@ class AppController extends ChangeNotifier {
   TodayTiles get todayTiles => _todayTiles ?? TodayTiles.defaults;
 
   /// Whether [tile] shows on Today. The figures go with the summary
-  /// block, the lucky number with its own block.
-  bool showsTodayTile(TodayTile tile) => tile == TodayTile.lucky
-      ? todayLayout.shows(TodayBlock.luckyNumber)
-      : todayLayout.shows(TodayBlock.summary) && todayTiles.flagOf(tile);
+  /// block, the lucky number with its own block. The days to the days off
+  /// show while the calendar has days off ahead.
+  bool showsTodayTile(TodayTile tile) => switch (tile) {
+    TodayTile.lucky => todayLayout.shows(TodayBlock.luckyNumber),
+    TodayTile.daysOff =>
+      todayLayout.shows(TodayBlock.summary) &&
+          todayTiles.flagOf(tile) &&
+          _hasDaysOffAhead,
+    _ => todayLayout.shows(TodayBlock.summary) && todayTiles.flagOf(tile),
+  };
+
+  bool get _hasDaysOffAhead {
+    final now = clock.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return snapshot.freeDays.any(
+      (day) => day.wholeDays && !day.to.isBefore(today),
+    );
+  }
 
   /// What the last sync brought, until it is seen or dismissed.
   SyncNews? get syncNews => _syncNews;
