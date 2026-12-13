@@ -26,6 +26,7 @@
 		6C1A55B02F00000000000008 /* GlassSwitchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C1A55F02F00000000000008 /* GlassSwitchView.swift */; };
 		6C1A55B02F00000000000009 /* GlassShapeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C1A55F02F00000000000009 /* GlassShapeView.swift */; };
 		731FD488DFEFF8778A3C48C8 /* WidgetOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = C06C7A0FF93D563503DBFB58 /* WidgetOptions.swift */; };
+		5C0A1E2B3D4F5A6B7C8D9E02 /* SchoolWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0A1E2B3D4F5A6B7C8D9E01 /* SchoolWidgets.swift */; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
@@ -112,6 +113,7 @@
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		9F5B9DD84DF2CABE422AF288 /* uk */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = uk; path = uk.lproj/Localizable.strings; sourceTree = "<group>"; };
 		C06C7A0FF93D563503DBFB58 /* WidgetOptions.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetOptions.swift; sourceTree = "<group>"; };
+		5C0A1E2B3D4F5A6B7C8D9E01 /* SchoolWidgets.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SchoolWidgets.swift; sourceTree = "<group>"; };
 		D974C0415816819DCF0173C8 /* Runner.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
 		E9C3AA830BB8CDCCCDFA28A3 /* HomeWidgetPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HomeWidgetPlugin.swift; sourceTree = "<group>"; };
 		EDEE3D496B515C9FD466126E /* ru */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/Localizable.strings; sourceTree = "<group>"; };
@@ -155,6 +157,7 @@
 				352FEEA8339E3C52C70D9820 /* Info.plist */,
 				F5075DFAC9564715BB1CDC6F /* SiberiaWidget.entitlements */,
 				C06C7A0FF93D563503DBFB58 /* WidgetOptions.swift */,
+				5C0A1E2B3D4F5A6B7C8D9E01 /* SchoolWidgets.swift */,
 				2642BF8E1B6EB7FDEFB38835 /* Localizable.strings */,
 			);
 			name = SiberiaWidget;
@@ -434,6 +437,7 @@
 				3FCC4C85B4D0305C30B1186E /* SiberiaWidget.swift in Sources */,
 				DB35C262997D00C703FF57D2 /* HomeWidgetStore.swift in Sources */,
 				731FD488DFEFF8778A3C48C8 /* WidgetOptions.swift in Sources */,
+				5C0A1E2B3D4F5A6B7C8D9E02 /* SchoolWidgets.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -609,5 +609,6 @@ private struct ThemedBackground: View {
 struct SiberiaWidgetBundle: WidgetBundle {
   var body: some Widget {
     NextLessonWidget()
+    SchoolWidgets().body
   }
 }

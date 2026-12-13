@@ -751,6 +751,8 @@ class AppController extends ChangeNotifier {
           now,
           l10n,
           shortNames: _subjectShortNames,
+          average: _gradeAverage,
+          doneHomework: _doneHomework.keys.toSet(),
         ),
       );
       return;
@@ -765,6 +767,13 @@ class AppController extends ChangeNotifier {
               ? _subjectShortNames
               : _shortNamesOf[profile.id] ??
                     await _repository.loadSubjectShortNamesOf(profile.id),
+          average: gradeAverageFor(profile.id),
+          doneHomework:
+              (profile.id == open.id
+                      ? _doneHomework
+                      : _doneOf[profile.id] ?? const <String, DateTime>{})
+                  .keys
+                  .toSet(),
         );
     // The lessons of every profile together, for widgets set to show them.
     Future<String>? together;

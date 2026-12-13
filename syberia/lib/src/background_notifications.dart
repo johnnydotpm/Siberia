@@ -439,7 +439,18 @@ Future<void> refreshHomeWidgetsInBackground(
     Future<String> payloadOf(SchoolProfile profile) async {
       final data = await snapshotOf(profile.id);
       final shortNames = await repository.loadSubjectShortNamesOf(profile.id);
-      return buildHomeWidgetPayload(data, now, l10n, shortNames: shortNames);
+      return buildHomeWidgetPayload(
+        data,
+        now,
+        l10n,
+        shortNames: shortNames,
+        average: await repository.loadGradeAverageSettings(
+          profileId: profile.id,
+        ),
+        doneHomework: (await repository.loadDoneHomework(profileId: profile.id))
+            .keys
+            .toSet(),
+      );
     }
 
     String primaryPayload;

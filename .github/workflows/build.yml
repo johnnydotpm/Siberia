@@ -75,7 +75,8 @@ jobs:
             -target "$(uname -m)-apple-ios17.0-simulator" \
             ios/SiberiaWidget/HomeWidgetStore.swift \
             ios/SiberiaWidget/WidgetOptions.swift \
-            ios/SiberiaWidget/SiberiaWidget.swift
+            ios/SiberiaWidget/SiberiaWidget.swift \
+            ios/SiberiaWidget/SchoolWidgets.swift
 
   android:
     name: Android release APK
