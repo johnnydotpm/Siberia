@@ -154,7 +154,15 @@ struct SchoolEntry: TimelineEntry {
     {
       return label("tomorrow", "Jutro")
     }
-    return day.formatted(Date.FormatStyle(locale: locale).weekday(.abbreviated).day())
+    let weekday = day.formatted(Date.FormatStyle(locale: locale).weekday(.abbreviated))
+    let number = day.formatted(Date.FormatStyle(locale: locale).day())
+    return "\(weekday) \(number)"
+  }
+
+  /// "Dziś" or "11 gru", for something that already happened.
+  func pastDay(_ day: Date) -> String {
+    if calendar.isDate(day, inSameDayAs: date) { return label("today", "Dziś") }
+    return shortDate(day)
   }
 
   func weekday(_ day: Date) -> String {
@@ -372,16 +380,19 @@ private struct WidgetHeader: View {
 }
 
 private struct Badge: View {
+  @Environment(\.widgetRenderingMode) private var renderingMode
   let text: String
   let palette: WidgetPalette
 
   var body: some View {
+    let fullColor = renderingMode == .fullColor
     Text(text)
       .font(.system(size: 11, weight: .bold))
-      .foregroundStyle(Color(red: 0x1A / 255, green: 0x12 / 255, blue: 0))
+      .foregroundStyle(fullColor ? Color(red: 0x1A / 255, green: 0x12 / 255, blue: 0) : palette.text)
       .padding(.horizontal, 7)
       .padding(.vertical, 1)
-      .background(palette.warning, in: Capsule())
+      .background(fullColor ? palette.warning : palette.text.opacity(0.2), in: Capsule())
+      .widgetAccentable()
   }
 }
 
@@ -723,6 +734,7 @@ struct LuckyWidget: Widget {
 
 struct GradesView: View {
   @Environment(\.colorScheme) private var scheme
+  @Environment(\.widgetRenderingMode) private var renderingMode
   let entry: SchoolEntry
   private var palette: WidgetPalette { .of(.brand, scheme) }
 
@@ -751,16 +763,31 @@ struct GradesView: View {
   }
 
   private func chip(_ grade: SchoolGrade) -> some View {
+    // Tinted and clear home screens draw every colour in one tint: a filled
+    // square would hide the grade on it, so it gets an outline instead.
+    let fullColor = renderingMode == .fullColor
     let colors = gradeColors(grade.n)
-    return VStack(spacing: 4) {
+    return VStack(spacing: 3) {
       Text(grade.value)
         .font(.system(size: 20, weight: .bold))
         .lineLimit(1).minimumScaleFactor(0.5)
-        .foregroundStyle(colors.1)
-        .frame(width: 46, height: 46)
-        .background(colors.0, in: RoundedRectangle(cornerRadius: 14))
-      Text(grade.subject).font(.system(size: 12)).lineLimit(1)
-      Text(entry.dayName(grade.date)).font(.system(size: 11)).foregroundStyle(palette.secondary)
+        .foregroundStyle(fullColor ? colors.1 : palette.text)
+        .frame(width: 44, height: 44)
+        .background(
+          fullColor ? colors.0 : palette.text.opacity(0.12), in: RoundedRectangle(cornerRadius: 13)
+        )
+        .overlay {
+          if !fullColor {
+            RoundedRectangle(cornerRadius: 13).strokeBorder(palette.text.opacity(0.5), lineWidth: 1.5)
+          }
+        }
+        .widgetAccentable()
+      Text(grade.subject)
+        .font(.system(size: 11, weight: .medium))
+        .lineLimit(2).minimumScaleFactor(0.85)
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+      Text(entry.pastDay(grade.date)).font(.system(size: 10)).foregroundStyle(palette.secondary)
         .lineLimit(1)
     }
   }

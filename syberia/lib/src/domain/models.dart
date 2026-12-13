@@ -556,12 +556,16 @@ enum TodayTile {
   grades,
   attendance,
   messages,
-  lucky;
+  lucky,
 
-  /// The sizes the tile comes in: a lucky number has nothing to fill two
-  /// rows with.
-  List<TileSize> get sizes =>
-      this == lucky ? const [TileSize.small, TileSize.wide] : TileSize.values;
+  /// How many days are left until the next days off.
+  daysOff;
+
+  /// The sizes the tile comes in: a lucky number and the days to the days
+  /// off have nothing to fill two rows with.
+  List<TileSize> get sizes => this == lucky || this == daysOff
+      ? const [TileSize.small, TileSize.wide]
+      : TileSize.values;
 }
 
 typedef TodayTileEntry = ({TodayTile tile, TileSize size, bool visible});
@@ -586,12 +590,14 @@ class TodayTiles {
       (tile: TodayTile.attendance, size: TileSize.small, visible: true),
       (tile: TodayTile.messages, size: TileSize.small, visible: true),
       (tile: TodayTile.lucky, size: TileSize.small, visible: true),
+      (tile: TodayTile.daysOff, size: TileSize.small, visible: true),
     ],
     spots: {
       TodayTile.grades: (column: 0, row: 0),
       TodayTile.attendance: (column: 1, row: 0),
       TodayTile.messages: (column: 0, row: 1),
       TodayTile.lucky: (column: 1, row: 1),
+      TodayTile.daysOff: (column: 0, row: 2),
     },
   );
 

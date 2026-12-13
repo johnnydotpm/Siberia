@@ -27,6 +27,7 @@ String _todayTileLabel(TodayTile tile) => switch (tile) {
   TodayTile.attendance => 'attendanceRate',
   TodayTile.messages => 'messagesUnread',
   TodayTile.lucky => 'luckyNumbers',
+  TodayTile.daysOff => 'tileDaysOff',
 };
 
 String _tileSizeLabel(TileSize size) => switch (size) {

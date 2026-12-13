@@ -954,7 +954,9 @@ class _BottomBar extends StatelessWidget {
   }
 }
 
-/// The side menu as a floating glass panel.
+/// The side menu as a glass panel from the top of the screen to the bottom,
+/// against its left edge. Its items stay clear of the notch and the home
+/// indicator.
 class _GlassDrawer extends StatelessWidget {
   const _GlassDrawer({required this.child});
 
@@ -971,11 +973,16 @@ class _GlassDrawer extends StatelessWidget {
     // the platform view and flatten the material.
     shape: const RoundedRectangleBorder(),
     clipBehavior: Clip.none,
-    child: SafeArea(
-      minimum: const EdgeInsets.fromLTRB(8, 8, 0, 8),
-      // Liquid glass, as iOS 26's sidebars are: the page shows through it,
-      // not a panel's glass that holds it back.
-      child: GlassPanel(radius: 32, clear: true, child: child),
+    // Liquid glass, as iOS 26's sidebars are: the page shows through it,
+    // not a panel's glass that holds it back.
+    child: GlassPanel(
+      radius: 32,
+      clear: true,
+      child: SafeArea(
+        right: false,
+        minimum: const EdgeInsets.only(top: 8, bottom: 8),
+        child: child,
+      ),
     ),
   );
 }
