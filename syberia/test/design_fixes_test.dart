@@ -201,6 +201,55 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('the events calendar turns with a swipe and shows days off', (
+    tester,
+  ) async {
+    final now = clock.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final controller = await _app(
+      change: (data) => data.copyWith(
+        freeDays: [
+          FreeDay(
+            id: 'break',
+            kind: FreeDayKind.school,
+            name: 'Winter break',
+            from: today,
+            to: today.add(const Duration(days: 2)),
+          ),
+        ],
+      ),
+    );
+    controller.selectTab(3);
+    await _pump(tester, controller);
+    // Today is a day off: tinted, and named under the chosen day.
+    final cell = tester.widget<DecoratedBox>(
+      find.byKey(ValueKey('events-day-${today.toIso8601String()}')),
+    );
+    expect((cell.decoration as BoxDecoration).color, isNotNull);
+    expect(find.text('Winter break'), findsOneWidget);
+
+    final month = DateFormat.yMMMM('en').format(today);
+    final next = DateFormat.yMMMM('en')
+        .format(DateTime(today.year, today.month + 1));
+    expect(find.text(month), findsOneWidget);
+    await tester.fling(
+      find.byKey(const ValueKey('month-calendar-swipe')),
+      const Offset(-300, 0),
+      1000,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(next), findsOneWidget);
+    await tester.fling(
+      find.byKey(const ValueKey('month-calendar-swipe')),
+      const Offset(300, 0),
+      1000,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(month), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('the fields of a new message are evenly spaced', (tester) async {
     final controller = await _app();
     controller.selectTab(5);

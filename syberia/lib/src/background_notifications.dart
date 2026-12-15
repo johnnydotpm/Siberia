@@ -14,6 +14,7 @@ import 'domain/profiles.dart';
 import 'domain/together.dart';
 import 'home_widget.dart';
 import 'l10n/app_localizations.dart';
+import 'live_activity.dart';
 import 'school_notifications.dart';
 
 /// Unique task name kept on Android so existing installations update in place.
@@ -257,13 +258,21 @@ void schoolNotificationCallbackDispatcher() {
         profiles,
         notifications,
       );
-      if (!needsCheck) return true;
+      if (!needsCheck) {
+        // Nothing to fetch, but the lesson on the lock screen moves on.
+        await refreshLiveActivityInBackground(
+          repository,
+          const LiveActivityBridge(),
+        );
+        return true;
+      }
       await notifications.initialize();
       await checkProfilesInBackground(
         repository,
         notifications,
         null,
         homeWidget: const HomeWidgetBridge(),
+        liveActivity: const LiveActivityBridge(),
         timeBudget: backgroundFetchBudget(
           ios ? iosBackgroundTimeBudget : androidBackgroundTimeBudget,
           started.elapsed,
@@ -318,6 +327,7 @@ Future<int> checkProfilesInBackground(
   SchoolNotificationService notifications,
   SchoolNotificationSettings? settings, {
   HomeWidgetBridge? homeWidget,
+  LiveActivityBridge? liveActivity,
   Duration? timeBudget,
   String? source,
 }) async {
@@ -399,6 +409,16 @@ Future<int> checkProfilesInBackground(
     );
   }
 
+  if (liveActivity != null) {
+    await refreshLiveActivityInBackground(
+      repository,
+      liveActivity,
+      checked: {
+        for (final (profile, snapshot) in checked) profile.id: snapshot,
+      },
+    );
+  }
+
   if (source != null) {
     await BackgroundCheckRecord.save(
       BackgroundCheckRecord(
@@ -410,6 +430,44 @@ Future<int> checkProfilesInBackground(
     );
   }
   return checked.length;
+}
+
+/// Moves the lesson Live Activity on to the lesson of now, from the open
+/// profile's saved data or [checked]. iOS lets only the app on screen start
+/// one, so this only updates or ends a running one.
+Future<void> refreshLiveActivityInBackground(
+  AppRepository repository,
+  LiveActivityBridge bridge, {
+  Map<String, AppSnapshot> checked = const {},
+}) async {
+  if (!bridge.supported) return;
+  try {
+    final profiles = await repository.loadProfiles();
+    final open = profiles.isEmpty ? null : repository.activeProfile;
+    if (open == null || !await repository.reloadLiveActivity()) {
+      await bridge.end();
+      return;
+    }
+    final languageCode = await repository.loadLocale();
+    final l10n = AppLocalizations(
+      languageCode == null
+          ? PlatformDispatcher.instance.locale
+          : Locale(languageCode),
+    );
+    final data =
+        checked[open.id] ?? await repository.loadProfileSnapshot(open.id);
+    await bridge.show(
+      buildLiveLessonState(
+        data,
+        clock.now(),
+        l10n,
+        shortNames: await repository.loadSubjectShortNamesOf(open.id),
+      ),
+      profile: open.id,
+    );
+  } on Object {
+    // The Live Activity is best effort and must not fail the background sync.
+  }
 }
 
 /// Refreshes home screen widgets using the latest saved snapshots (preferring
@@ -439,7 +497,18 @@ Future<void> refreshHomeWidgetsInBackground(
     Future<String> payloadOf(SchoolProfile profile) async {
       final data = await snapshotOf(profile.id);
       final shortNames = await repository.loadSubjectShortNamesOf(profile.id);
-      return buildHomeWidgetPayload(data, now, l10n, shortNames: shortNames);
+      return buildHomeWidgetPayload(
+        data,
+        now,
+        l10n,
+        shortNames: shortNames,
+        average: await repository.loadGradeAverageSettings(
+          profileId: profile.id,
+        ),
+        doneHomework: (await repository.loadDoneHomework(profileId: profile.id))
+            .keys
+            .toSet(),
+      );
     }
 
     String primaryPayload;

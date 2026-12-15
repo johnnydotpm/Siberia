@@ -115,7 +115,10 @@ void main() {
     );
     expect((english['lessons'] as List).length, homeWidgetMaxLessons);
     expect(english['locale'], 'en');
+    expect(english['labels'], containsPair('lucky', 'Lucky number'));
+    expect((english['labels'] as Map).values, everyElement(isNotEmpty));
     expect(english['labels'], {
+      ...(english['labels'] as Map),
       'now': 'Now',
       'next': 'Next lesson',
       'break': 'Break',
@@ -158,6 +161,146 @@ void main() {
       'Long',
       'Subject plain',
     ]);
+  });
+
+  test('payload carries what the other widgets show', () {
+    final day = DateTime(_now.year, _now.month, _now.day);
+    SchoolEvent event(
+      String id,
+      EventKind kind,
+      DateTime date, {
+      int? lesson,
+    }) => SchoolEvent(
+      id: id,
+      title: 'Title $id',
+      subject: 'subject $id',
+      date: date,
+      kind: kind,
+      typeLabel: kind == EventKind.exam ? 'Sprawdzian' : '',
+      lessonNumber: lesson,
+    );
+    Grade grade(String id, String subject, String value, DateTime date) =>
+        Grade(
+          id: id,
+          subject: subject,
+          value: value,
+          description: '',
+          date: date,
+          weight: 1,
+          semester: 1,
+        );
+    AttendanceRecord record(String id, AttendanceKind kind) => AttendanceRecord(
+      id: id,
+      date: day,
+      lessonNumber: 1,
+      subject: 'Math',
+      type: '',
+      symbol: '',
+      kind: kind,
+    );
+    final data = AppSnapshot(
+      profile: _snapshot([]).profile,
+      lessons: const [],
+      messages: const [],
+      announcements: const [],
+      notices: const [],
+      lastSync: _now,
+      events: [
+        event('past', EventKind.exam, day.subtract(const Duration(days: 1))),
+        event('late', EventKind.exam, day.add(const Duration(days: 2))),
+        event('soon', EventKind.exam, day, lesson: 3),
+        event('far', EventKind.exam, day.add(const Duration(days: 60))),
+        event('hw', EventKind.homework, day.add(const Duration(days: 1))),
+        event('done', EventKind.homework, day.add(const Duration(days: 1))),
+      ],
+      grades: [
+        grade('a', 'Math', '5', day),
+        grade('b', 'Math', '3', day.subtract(const Duration(days: 20))),
+        grade('c', 'History', '2', day.subtract(const Duration(days: 21))),
+        grade('d', 'History', 'np', day.subtract(const Duration(days: 2))),
+      ],
+      attendance: [
+        record('1', AttendanceKind.present),
+        record('2', AttendanceKind.present),
+        record('3', AttendanceKind.absentExcused),
+        record('4', AttendanceKind.absent),
+      ],
+      freeDays: [
+        FreeDay(
+          id: 'sat',
+          kind: FreeDayKind.school,
+          name: '',
+          from: DateTime(2026, 12, 21),
+          to: DateTime(2026, 12, 24),
+        ),
+        FreeDay(
+          id: 'xmas',
+          kind: FreeDayKind.school,
+          name: 'Przerwa świąteczna',
+          from: DateTime(2026, 12, 25),
+          to: DateTime(2026, 12, 31),
+        ),
+        FreeDay(
+          id: 'teacher',
+          kind: FreeDayKind.teacher,
+          name: '',
+          teacher: 'Teacher',
+          from: day,
+          to: day,
+        ),
+      ],
+      luckyNumbers: [
+        LuckyNumber(number: 4, day: day.subtract(const Duration(days: 1))),
+        LuckyNumber(number: 17, day: day),
+      ],
+    );
+    final payload = _decode(
+      buildHomeWidgetPayload(
+        data,
+        _now,
+        const AppLocalizations(Locale('pl')),
+        doneHomework: const {'done'},
+      ),
+    );
+
+    expect((payload['tests'] as List).map((test) => test['title']), [
+      'Title soon',
+      'Title late',
+    ]);
+    expect((payload['tests'] as List).first['subject'], 'Subject soon');
+    expect((payload['tests'] as List).first['lesson'], 3);
+    expect((payload['homework'] as List).map((item) => item['title']), [
+      'Title hw',
+    ]);
+    expect(payload['lucky'], {'number': 17, 'day': day.millisecondsSinceEpoch});
+    expect((payload['grades'] as List).map((item) => item['value']), [
+      '5',
+      'np',
+      '3',
+      '2',
+    ]);
+    expect((payload['grades'] as List)[1].containsKey('n'), isFalse);
+
+    final average = payload['average'] as Map;
+    // Math 4, History 2.
+    expect(average['overall'], 3);
+    // A week ago Math was 3.
+    expect(average['weekAgo'], 2.5);
+    expect(average['lowestSubject'], 'History');
+
+    final attendance = payload['attendance'] as Map;
+    expect(attendance['percent'], 50);
+    expect(attendance['unexcused'], 1);
+
+    final breaks = payload['breaks'] as List;
+    expect(breaks, hasLength(1));
+    expect(breaks.single['name'], 'Przerwa świąteczna');
+    expect(
+      breaks.single['from'],
+      DateTime(2026, 12, 21).millisecondsSinceEpoch,
+    );
+    expect(breaks.single['to'], DateTime(2026, 12, 31).millisecondsSinceEpoch);
+    expect((payload['labels'] as Map)['lucky'], 'Szczęśliwy numerek');
   });
 
   test('widget settings survive a round trip and fall back to defaults', () {

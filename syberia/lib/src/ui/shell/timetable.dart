@@ -77,7 +77,8 @@ class _Timetable extends StatefulWidget {
   State<_Timetable> createState() => _TimetableState();
 }
 
-class _TimetableState extends State<_Timetable> {
+class _TimetableState extends State<_Timetable>
+    with SingleTickerProviderStateMixin {
   DateTime? selectedDay;
   bool loading = false;
   Timer? _clock;
@@ -96,8 +97,22 @@ class _TimetableState extends State<_Timetable> {
   /// are not picked on the way.
   bool _moving = false;
 
-  /// Which way the last change of week went: 1 later, -1 earlier.
-  int _weekStep = 1;
+  /// Controllers of days counted afresh, let go once no pages use them:
+  /// the days of a week swiped away still slide out on theirs.
+  final _retired = <PageController>[];
+
+  /// A week swiped to in the strip turns the days with it: the day on
+  /// screen slides away as the new one comes in from the side of its week.
+  late final _turn = AnimationController(vsync: this, value: 1);
+
+  /// Which way the days turn: 1 to a later week, -1 to an earlier one.
+  int _turnStep = 1;
+
+  /// The days on screen, with the key of their place, and those sliding
+  /// away in a turn.
+  int _shownKey = 0;
+  Widget? _shown;
+  ({int key, Widget days})? _leaving;
 
   /// The days drawn already, and what they were drawn from. A swipe that
   /// passes the middle picks another day, and the days on screen are handed
@@ -139,7 +154,11 @@ class _TimetableState extends State<_Timetable> {
   void dispose() {
     widget.reselected?.removeListener(_onReselected);
     _clock?.cancel();
+    _turn.dispose();
     _pages?.dispose();
+    for (final pages in _retired) {
+      pages.dispose();
+    }
     super.dispose();
   }
 
@@ -197,9 +216,10 @@ class _TimetableState extends State<_Timetable> {
     return next;
   }
 
-  DateTime _dayAt(int page) {
+  /// The day at [page], counted from [from], or else from [_anchor].
+  DateTime _dayAt(int page, {DateTime? from}) {
     final steps = page - _anchorPage;
-    var day = _anchor;
+    var day = from ?? _anchor;
     for (var index = 0; index < steps.abs(); index++) {
       day = _step(day, steps.sign);
     }
@@ -231,24 +251,75 @@ class _TimetableState extends State<_Timetable> {
     _pages = PageController(initialPage: _anchorPage);
     _generation++;
     if (old != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+      _retired.add(old);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _letGo());
     }
   }
 
-  /// Picks [day], noting which way the week went for the strip.
-  void _select(DateTime day) {
-    final before = selectedDay;
-    if (before != null && _mondayOf(before) != _mondayOf(day)) {
-      _weekStep = day.isAfter(before) ? 1 : -1;
+  /// Disposes the controllers of days no longer on screen.
+  void _letGo() => _retired.removeWhere((pages) {
+    if (pages.hasClients) return false;
+    pages.dispose();
+    return true;
+  });
+
+  /// A week swiped to in the strip, [step] weeks on: the same day of it, or
+  /// its Friday when that day is a weekend one with no lessons there. The
+  /// days turn with the strip, from the side the week lies on, on its spring
+  /// at its [speed], so the two arrive together.
+  void _swipeWeek(int step, double speed) {
+    final from = selectedDay!;
+    var day = DateTime(from.year, from.month, from.day + 7 * step);
+    if (!_schoolDay(day)) {
+      day = DateTime(day.year, day.month, day.day + 5 - day.weekday);
     }
-    selectedDay = day;
+    final shown = _shown;
+    final turn = shown != null && !_reduceMotion(context);
+    setState(() {
+      if (turn) {
+        _leaving = (key: _shownKey, days: shown);
+        _shownKey++;
+        _turnStep = step;
+      }
+      selectedDay = day;
+      _anchorAt(day);
+    });
+    if (turn) {
+      _turn
+          .animateWith(
+            SpringSimulation(const ScrollPhysics().spring, 0, 1, speed),
+          )
+          .then((_) {
+            if (!mounted) return;
+            // Exactly in place, where the spring leaves it a hair short.
+            _turn.value = 1;
+            setState(() => _leaving = null);
+            WidgetsBinding.instance.addPostFrameCallback((_) => _letGo());
+          });
+    }
+    _loadWeekOf(day);
+  }
+
+  /// [days] in a turn: the leaving ones slide away and take no touches,
+  /// the coming ones slide in after them, as one band.
+  Widget _turning(Widget days, {required bool leaving}) {
+    final step = _turnStep.toDouble();
+    return SlideTransition(
+      position: _turn.drive(
+        Tween(
+          begin: leaving ? Offset.zero : Offset(step, 0),
+          end: leaving ? Offset(-step, 0) : Offset.zero,
+        ),
+      ),
+      child: IgnorePointer(ignoring: leaving, child: days),
+    );
   }
 
   /// A day swiped to.
   void _pageChanged(int page) {
     if (_moving) return;
     final day = _dayAt(page);
-    setState(() => _select(day));
+    setState(() => selectedDay = day);
     _loadWeekOf(day);
   }
 
@@ -295,7 +366,7 @@ class _TimetableState extends State<_Timetable> {
     if (picked == null || !mounted) return;
     final week = _mondayOf(_day(picked));
     setState(() {
-      _select(_day(picked));
+      selectedDay = _day(picked);
       _anchorAt(_day(picked));
       loading = true;
       _loadingWeeks.add(week);
@@ -318,7 +389,7 @@ class _TimetableState extends State<_Timetable> {
         final day = _nearestDayWithLessons(picked, availableDays);
         if (day != selectedDay) {
           setState(() {
-            _select(day);
+            selectedDay = day;
             _anchorAt(day);
           });
         }
@@ -347,7 +418,7 @@ class _TimetableState extends State<_Timetable> {
   /// Slides the pages to [day], or shows it at once when it is far.
   Future<void> _goTo(DateTime day) async {
     final pages = _pages;
-    setState(() => _select(day));
+    setState(() => selectedDay = day);
     if (pages == null || !pages.hasClients) return;
     final from = pages.page?.round() ?? _anchorPage;
     final to = _pageOf(day);
@@ -384,7 +455,7 @@ class _TimetableState extends State<_Timetable> {
     // A day asked for from elsewhere is shown at once.
     if (widget.controller.takeTimetableDay() case final day?
         when day != selectedDay) {
-      _select(day);
+      selectedDay = day;
       if (_pages != null) _anchorAt(day);
     }
     selectedDay ??= _nearestDayWithLessons(now, groups.keys);
@@ -399,17 +470,6 @@ class _TimetableState extends State<_Timetable> {
       _anchorAt(selectedDay!);
     }
     final monday = _mondayOf(selectedDay!);
-    final days = List.generate(
-      5,
-      (index) => DateTime(monday.year, monday.month, monday.day + index),
-    );
-    final weekEnd = DateTime(monday.year, monday.month, monday.day + 7);
-    for (final day in groups.keys.where(
-      (day) =>
-          day.weekday > 5 && !day.isBefore(monday) && day.isBefore(weekEnd),
-    )) {
-      if (!days.any((item) => _sameDay(item, day))) days.add(day);
-    }
     // Everything the days are drawn from; when any of it changes, they are
     // drawn afresh.
     final controller = widget.controller;
@@ -433,39 +493,74 @@ class _TimetableState extends State<_Timetable> {
     };
     final today = _day(now);
     final insets = _chromeInsets(context);
+    // A week of the strip: its weekdays, and its weekend days with lessons.
     // Half the gap between days at each end, so in a change of week the
     // weeks pass one another with the same gap.
-    final strip = Padding(
-      key: ValueKey(monday),
-      padding: const EdgeInsets.symmetric(horizontal: 3),
-      child: Row(
-        children: [
-          for (final (index, day) in days.indexed) ...[
-            // Expressive: a connected button group, 2 points apart.
-            if (index > 0)
-              SizedBox(
-                width: ExpressiveStyle.of(context) ? Space.connected : 6,
-              ),
-            Expanded(
-              child: _DayChip(
-                first: index == 0,
-                last: index == days.length - 1,
-                key: ValueKey(
-                  'timetable-day-${DateFormat('yyyy-MM-dd').format(day)}',
+    Widget weekOf(DateTime monday) {
+      final days = List.generate(
+        5,
+        (index) => DateTime(monday.year, monday.month, monday.day + index),
+      );
+      final weekEnd = DateTime(monday.year, monday.month, monday.day + 7);
+      for (final day in groups.keys.where(
+        (day) =>
+            day.weekday > 5 && !day.isBefore(monday) && day.isBefore(weekEnd),
+      )) {
+        if (!days.any((item) => _sameDay(item, day))) days.add(day);
+      }
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        child: Row(
+          children: [
+            for (final (index, day) in days.indexed) ...[
+              // Expressive: a connected button group, 2 points apart.
+              if (index > 0)
+                SizedBox(
+                  width: ExpressiveStyle.of(context) ? Space.connected : 6,
                 ),
-                day: day,
-                today: _sameDay(day, today),
-                hasLessons: groups.containsKey(day),
-                hasEvents: eventDays.contains(day),
-                onTap: () => _selectFromStrip(day),
+              Expanded(
+                child: _DayChip(
+                  first: index == 0,
+                  last: index == days.length - 1,
+                  key: ValueKey(
+                    'timetable-day-${DateFormat('yyyy-MM-dd').format(day)}',
+                  ),
+                  day: day,
+                  today: _sameDay(day, today),
+                  hasLessons: groups.containsKey(day),
+                  hasEvents: eventDays.contains(day),
+                  onTap: () => _selectFromStrip(day),
+                ),
               ),
-            ),
+            ],
           ],
-        ],
-      ),
+        ),
+      );
+    }
+
+    // Days swipe like pages, as in the Calendar of an iPhone. Counted from
+    // the anchor they were drawn with, so days sliding away in a turn stay
+    // the days they were.
+    final generation = _generation;
+    final anchor = _anchor;
+    final shown = PageView.builder(
+      key: ValueKey(generation),
+      controller: _pages,
+      // The days either side are drawn while nothing moves, not as a swipe
+      // begins.
+      allowImplicitScrolling: true,
+      onPageChanged: (page) {
+        if (generation == _generation) _pageChanged(page);
+      },
+      itemBuilder: (context, page) {
+        final day = _dayAt(page, from: anchor);
+        return _dayPages[day] ??= _dayPage(context, day, groups, now);
+      },
     );
-    // A pull on a day refreshes. The indicator comes at the top, under the
-    // bar, as on the other pages, not below the strip and the date.
+    _shown = shown;
+    // A pull on a day refreshes. Material's indicator comes at the top, under
+    // the bar, as on the other pages; as on iOS, the gap the pull opens under
+    // the day's date shows the spinner.
     return _Refresh(
       controller: widget.controller,
       onRefresh: _refresh,
@@ -490,35 +585,15 @@ class _TimetableState extends State<_Timetable> {
                   tooltip: context.tr('chooseDate'),
                 ),
                 Expanded(
-                  // Another week slides in from the side it lies on.
                   child: ClipRect(
-                    // Read by the chips, so a week sliding away lets go of its
-                    // day too and one day shows picked. Above the switcher, so
-                    // the week stays what tells one strip from the next.
+                    // Read by the chips, so a week going away lets go of its
+                    // day too and one day shows picked.
                     child: _StripSelection(
                       day: selectedDay!,
-                      child: AnimatedSwitcher(
-                        duration: _motion(context, _Motion.page),
-                        // The leaving week runs the animation backwards; the
-                        // flipped curve keeps it in step with the coming one,
-                        // so the two move as one band and never overlap.
-                        switchInCurve: Curves.easeOutCubic,
-                        switchOutCurve: Curves.easeOutCubic.flipped,
-                        transitionBuilder: (child, animation) {
-                          final incoming = child.key == ValueKey(monday);
-                          final from = (incoming ? _weekStep : -_weekStep)
-                              .toDouble();
-                          return SlideTransition(
-                            position: Tween(
-                              begin: Offset(from, 0),
-                              end: Offset.zero,
-                            ).animate(animation),
-                            child: child,
-                          );
-                        },
-                        layoutBuilder: (current, previous) =>
-                            Stack(children: [...previous, ?current]),
-                        child: strip,
+                      child: _WeekStrip(
+                        monday: monday,
+                        week: weekOf,
+                        onTurned: _swipeWeek,
                       ),
                     ),
                   ),
@@ -527,19 +602,20 @@ class _TimetableState extends State<_Timetable> {
             ),
           ),
           Expanded(
-            // Days swipe like pages, as in the Calendar of an iPhone.
             child: ClipRect(
-              child: PageView.builder(
-                key: ValueKey(_generation),
-                controller: _pages,
-                // The days either side are drawn while nothing moves, not as
-                // a swipe begins.
-                allowImplicitScrolling: true,
-                onPageChanged: _pageChanged,
-                itemBuilder: (context, page) {
-                  final day = _dayAt(page);
-                  return _dayPages[day] ??= _dayPage(context, day, groups, now);
-                },
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (_leaving case final leaving?)
+                    KeyedSubtree(
+                      key: ValueKey(leaving.key),
+                      child: _turning(leaving.days, leaving: true),
+                    ),
+                  KeyedSubtree(
+                    key: ValueKey(_shownKey),
+                    child: _turning(shown, leaving: false),
+                  ),
+                ],
               ),
             ),
           ),
@@ -749,12 +825,19 @@ class _TimetableDayState extends State<_TimetableDay> {
       ),
       Expanded(
         // Pulled down, the timetable refreshes; so it moves even when the
-        // day fits.
-        child: SingleChildScrollView(
+        // day fits. As on iOS, the spinner shows in the gap under the date.
+        child: CustomScrollView(
           controller: _scroll,
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: widget.padding,
-          child: widget.builder(context, _focusKey),
+          slivers: [
+            ?_refreshSliver(context),
+            SliverPadding(
+              padding: widget.padding,
+              sliver: SliverToBoxAdapter(
+                child: widget.builder(context, _focusKey),
+              ),
+            ),
+          ],
         ),
       ),
     ],
@@ -1027,6 +1110,176 @@ class _StripSelection extends InheritedWidget {
 
   @override
   bool updateShouldNotify(_StripSelection oldWidget) => day != oldWidget.day;
+}
+
+/// The strip's weeks, turned by a swipe as pages are: the week follows the
+/// finger with the next or the last one after it, and let go past the
+/// middle, or flung, the strip goes on to that week and [onTurned] picks
+/// a day in it. A week picked otherwise slides in as one band with the last.
+class _WeekStrip extends StatefulWidget {
+  const _WeekStrip({
+    required this.monday,
+    required this.week,
+    required this.onTurned,
+  });
+
+  /// The week of the day picked.
+  final DateTime monday;
+
+  /// A week's days, from its Monday.
+  final Widget Function(DateTime monday) week;
+
+  /// A week swiped to: 1 the next, -1 the last, and the strip's speed on to
+  /// it as a share of the way left a second.
+  final void Function(int step, double speed) onTurned;
+
+  @override
+  State<_WeekStrip> createState() => _WeekStripState();
+}
+
+class _WeekStripState extends State<_WeekStrip>
+    with SingleTickerProviderStateMixin {
+  /// Where the strip is, in weeks from the first one it showed.
+  late final DateTime _origin = widget.monday;
+  late final _place = AnimationController.unbounded(vsync: this);
+
+  /// The week the strip is at or on its way to; none while a finger has it.
+  int? _heading = 0;
+
+  double _width = 1;
+
+  /// The weeks drawn, by their place, handed back as they were while the
+  /// strip moves.
+  final _weeks = <int, Widget>{};
+
+  int _indexOf(DateTime monday) =>
+      (DateTime.utc(monday.year, monday.month, monday.day)
+                  .difference(
+                    DateTime.utc(_origin.year, _origin.month, _origin.day),
+                  )
+                  .inDays /
+              7)
+          .round();
+
+  DateTime _mondayAt(int index) =>
+      DateTime(_origin.year, _origin.month, _origin.day + 7 * index);
+
+  @override
+  void didUpdateWidget(_WeekStrip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.monday == oldWidget.monday || _heading == null) return;
+    final to = _indexOf(widget.monday);
+    if (to == _heading) return;
+    _heading = to;
+    if (_reduceMotion(context) || (to - _place.value).abs() > 1) {
+      _place.value = to.toDouble();
+    } else {
+      _place.animateTo(
+        to.toDouble(),
+        duration: _Motion.page,
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _place.dispose();
+    super.dispose();
+  }
+
+  void _start(DragStartDetails details) {
+    _heading = null;
+    _place.stop();
+  }
+
+  void _update(DragUpdateDetails details) {
+    final at = _indexOf(widget.monday);
+    _place.value = (_place.value - details.primaryDelta! / _width).clamp(
+      at - 1.0,
+      at + 1.0,
+    );
+  }
+
+  void _end(DragEndDetails details) {
+    final at = _indexOf(widget.monday);
+    // In weeks a second, toward later ones.
+    final velocity = -(details.primaryVelocity ?? 0) / _width;
+    final place = _place.value;
+    var to = at;
+    if ((place - at).abs() <= 1) {
+      // As a page view: past the middle, or flung on toward the next week.
+      final aim = velocity == 0 ? place : place + velocity.sign / 2;
+      to = aim.round().clamp(at - 1, at + 1);
+    }
+    _settle(to, velocity);
+    // None when the finger took it all the way.
+    final speed = velocity / (to - place);
+    if (to != at) widget.onTurned(to - at, speed.isFinite ? speed : 0);
+  }
+
+  /// Lets the strip go on to the week [to], at the finger's speed.
+  void _settle(int to, double velocity) {
+    _heading = to;
+    if (_reduceMotion(context)) {
+      _place.value = to.toDouble();
+      return;
+    }
+    _place
+        .animateWith(
+          SpringSimulation(
+            // The spring the days below settle on, as pages do.
+            const ScrollPhysics().spring,
+            _place.value,
+            to.toDouble(),
+            velocity,
+          ),
+        )
+        .then((_) {
+          // Exactly in place, where the spring leaves it a hair short.
+          if (mounted && _heading == to) _place.value = to.toDouble();
+        });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _weeks.clear();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        _width = constraints.maxWidth;
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onHorizontalDragStart: _start,
+          onHorizontalDragUpdate: _update,
+          onHorizontalDragEnd: _end,
+          child: AnimatedBuilder(
+            animation: _place,
+            builder: (context, _) {
+              final place = _place.value;
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  for (
+                    var index = place.floor();
+                    index <= place.ceil();
+                    index++
+                  )
+                    Transform.translate(
+                      key: ValueKey(index),
+                      offset: Offset((index - place) * _width, 0),
+                      child: SizedBox(
+                        width: _width,
+                        child: _weeks[index] ??= widget.week(_mondayAt(index)),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
 }
 
 class _DayChip extends StatelessWidget {

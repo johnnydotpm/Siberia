@@ -10,6 +10,7 @@ import 'src/debug/diagnostics.dart';
 import 'src/domain/models.dart';
 import 'src/frame_rate.dart';
 import 'src/home_widget.dart';
+import 'src/live_activity.dart';
 import 'src/school_notifications.dart';
 import 'src/state/app_controller.dart';
 import 'src/startup.dart';
@@ -43,6 +44,7 @@ Future<AppController> _initializeApplication(AppRepository repository) async {
     notifications: notifications,
     backgroundScheduling: configureBackgroundNotifications,
     homeWidget: const HomeWidgetBridge(),
+    liveActivity: const LiveActivityBridge(),
   );
   notifications.onTap(
     (target) => unawaited(controller.openNotification(target)),

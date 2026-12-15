@@ -289,7 +289,10 @@ class _TodayBlocks {
             ),
             leading: SizedBox.square(
               dimension: _IconTile.size,
-              child: Center(
+              // A changed grade, "[3]", is wider than the square: smaller
+              // rather than cut.
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
                 child: _GradeChip(
                   grade,
                   settings: controller.gradeAverage,

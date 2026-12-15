@@ -246,6 +246,66 @@ void main() {
     }
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
+  testWidgets('the side menu\'s entries take its whole height', (tester) async {
+    // The screens and edges of an iPhone SE, 14, 15 Pro and 16 Pro Max, in
+    // points.
+    for (final (width, height, top, bottom) in [
+      (375.0, 667.0, 20.0, 0.0),
+      (390.0, 844.0, 47.0, 34.0),
+      (393.0, 852.0, 59.0, 34.0),
+      (440.0, 956.0, 62.0, 34.0),
+    ]) {
+      for (final design in ['classic', 'glass']) {
+        SharedPreferences.setMockInitialValues({
+          'app_design_v1': design,
+          'onboarding_done_v1': true,
+        });
+        tester.view.physicalSize = Size(width * 3, height * 3);
+        tester.view.devicePixelRatio = 3;
+        tester.view.padding = FakeViewPadding(top: top * 3, bottom: bottom * 3);
+        addTearDown(tester.view.reset);
+        final controller = AppController(
+          _Repository(_snapshot()),
+          updatesEnabled: false,
+        );
+        await controller.bootstrap();
+        await tester.pumpWidget(SyberiaApp(controller: controller));
+        await tester.pumpAndSettle();
+        tester.state<ScaffoldState>(find.byType(Scaffold).first).openDrawer();
+        await tester.pumpAndSettle();
+        final what = '$design, ${width}x$height';
+        final list = find.descendant(
+          of: find.byType(Drawer),
+          matching: find.byType(Scrollable),
+        );
+        final menu = tester.getRect(list);
+        // A menu too short for all scrolls, and builds only what shows.
+        final scrolls =
+            tester.state<ScrollableState>(list).position.maxScrollExtent > 0;
+        final entries = [
+          for (var index = 0; index < (scrolls ? 5 : 10); index++)
+            tester.getRect(find.byKey(ValueKey('drawer-entry-$index'))),
+        ];
+        // Never below the compact rows. A title the test font's wide
+        // letters wrap makes its row taller.
+        for (final entry in entries) {
+          expect(entry.height, greaterThanOrEqualTo(48), reason: what);
+        }
+        // Where all fit, the last ends where the menu does: no gap is left
+        // above the profile.
+        if (!scrolls) {
+          expect(
+            menu.bottom - entries.last.bottom,
+            lessThanOrEqualTo(4),
+            reason: what,
+          );
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+        controller.dispose();
+      }
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
   testWidgets('a fitting menu rejects inherited always-scrollable physics', (
     tester,
   ) async {

@@ -69,6 +69,8 @@ class _SyberiaAppState extends State<SyberiaApp> with WidgetsBindingObserver {
       unawaited(widget.controller.refreshProfiles());
       // And a new wallpaper brings new colours.
       unawaited(widget.controller.refreshWallpaperColors());
+      // iOS starts the lesson Live Activity only while the app is shown.
+      widget.controller.refreshLiveActivity();
       if (widget.controller.autoSyncOnOpen) unawaited(widget.controller.sync());
     }
   }

@@ -20,6 +20,11 @@ final class GlassBarButtonsFactory: NSObject, FlutterPlatformViewFactory {
   }
 }
 
+/// A bar button item that carries the id Flutter gave its button.
+final class GlassBarButtonItem: UIBarButtonItem {
+  var id = ""
+}
+
 /// A real `UINavigationBar` that carries only bar button items. On iOS 26
 /// UIKit gives the items Liquid Glass backgrounds and merges neighbours into
 /// one capsule, as in system apps. Flutter draws the title itself.
@@ -34,8 +39,10 @@ final class GlassBarButtonsView: NSObject, FlutterPlatformView, UINavigationBarD
   private let navigationItem = UINavigationItem()
   private let channel: FlutterMethodChannel
   private var barHeight: NSLayoutConstraint?
-  private var actions: [(item: UIBarButtonItem, id: String)] = []
   private var tint: UIColor = .systemBlue
+  /// The buttons each side shows now, as Flutter described them.
+  private var shownLeading: [Any]?
+  private var shownTrailing: [Any]?
   private var reportedHeight: CGFloat = 0
   private var reportedCenter: CGFloat = 0
 
@@ -95,16 +102,28 @@ final class GlassBarButtonsView: NSObject, FlutterPlatformView, UINavigationBarD
     if let dark = args["dark"] as? Bool {
       host.overrideUserInterfaceStyle = dark ? .dark : .light
     }
+    var tinted = false
     if let value = args["tint"] as? NSNumber {
-      tint = UIColor(argb: value.int64Value)
+      let color = UIColor(argb: value.int64Value)
+      tinted = color != tint
+      tint = color
     }
 
-    actions.removeAll()
-    let leading = barItems(for: args["leading"] as? [[String: Any]] ?? [])
-    let trailing = barItems(for: args["trailing"] as? [[String: Any]] ?? [])
-    navigationItem.setLeftBarButtonItems(leading, animated: animated)
-    // UIKit places right items starting from the trailing edge.
-    navigationItem.setRightBarButtonItems(Array(trailing.reversed()), animated: animated)
+    // Only a side whose buttons changed gets new items. A sync turns its
+    // button into a spinner as the app opens, just when the menu is tapped;
+    // replacing the menu's item then took the tap with it.
+    let leading = args["leading"] as? [[String: Any]] ?? []
+    let trailing = args["trailing"] as? [[String: Any]] ?? []
+    if tinted || shownLeading.map({ !NSArray(array: leading).isEqual(to: $0) }) ?? true {
+      shownLeading = leading
+      navigationItem.setLeftBarButtonItems(barItems(for: leading), animated: animated)
+    }
+    if tinted || shownTrailing.map({ !NSArray(array: trailing).isEqual(to: $0) }) ?? true {
+      shownTrailing = trailing
+      // UIKit places right items starting from the trailing edge.
+      navigationItem.setRightBarButtonItems(
+        Array(barItems(for: trailing).reversed()), animated: animated)
+    }
   }
 
   /// Builds the items for one side in reading order. A zero-width fixed space
@@ -124,13 +143,13 @@ final class GlassBarButtonsView: NSObject, FlutterPlatformView, UINavigationBarD
   }
 
   private func makeButton(_ spec: [String: Any]) -> UIBarButtonItem {
-    let button: UIBarButtonItem
+    let button: GlassBarButtonItem
     if spec["loading"] as? Bool == true {
       let spinner = UIActivityIndicatorView(style: .medium)
       spinner.startAnimating()
-      button = UIBarButtonItem(customView: spinner)
+      button = GlassBarButtonItem(customView: spinner)
     } else {
-      button = UIBarButtonItem(
+      button = GlassBarButtonItem(
         image: UIImage(systemName: spec["symbol"] as? String ?? ""),
         style: .plain,
         target: self,
@@ -157,12 +176,14 @@ final class GlassBarButtonsView: NSObject, FlutterPlatformView, UINavigationBarD
         }
       #endif
     }
-    actions.append((item: button, id: spec["id"] as? String ?? ""))
+    button.id = spec["id"] as? String ?? ""
     return button
   }
 
+  /// The button knows its own id, so one that is being replaced while a
+  /// finger is on it still reports the tap.
   @objc private func didTap(_ sender: UIBarButtonItem) {
-    guard let id = actions.first(where: { $0.item === sender })?.id else { return }
+    guard let id = (sender as? GlassBarButtonItem)?.id, !id.isEmpty else { return }
     channel.invokeMethod("tap", arguments: id)
   }
 

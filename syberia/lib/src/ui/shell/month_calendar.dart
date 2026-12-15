@@ -58,25 +58,58 @@ class _MonthCalendar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final localizations = MaterialLocalizations.of(context);
-    final locale = Localizations.localeOf(context).toLanguageTag();
     final start = DateTime(month.year, month.month);
     final count = DateTime(month.year, month.month + 1, 0).day;
     final leading = start.weekday - 1;
     final canGoBack = first == null || _monthBefore(first!, start);
     final canGoOn = last == null || _monthBefore(start, last!);
     final today = clock.now();
+    void back() => onMonthChanged(DateTime(month.year, month.month - 1));
+    void on() => onMonthChanged(DateTime(month.year, month.month + 1));
+    // A swipe turns the month as the arrows do: to the left for the next.
+    return GestureDetector(
+      key: const ValueKey('month-calendar-swipe'),
+      behavior: HitTestBehavior.opaque,
+      onHorizontalDragEnd: (details) {
+        final velocity = details.primaryVelocity ?? 0;
+        if (velocity < -_swipeVelocity && canGoOn) on();
+        if (velocity > _swipeVelocity && canGoBack) back();
+      },
+      child: _monthColumn(
+        context,
+        start: start,
+        count: count,
+        leading: leading,
+        today: today,
+        back: canGoBack ? back : null,
+        on: canGoOn ? on : null,
+      ),
+    );
+  }
+
+  /// How fast a swipe must be to turn the month, in points a second.
+  static const double _swipeVelocity = 200;
+
+  Widget _monthColumn(
+    BuildContext context, {
+    required DateTime start,
+    required int count,
+    required int leading,
+    required DateTime today,
+    required VoidCallback? back,
+    required VoidCallback? on,
+  }) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final localizations = MaterialLocalizations.of(context);
+    final locale = Localizations.localeOf(context).toLanguageTag();
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         Row(
           children: [
             IconButton(
-              onPressed: canGoBack
-                  ? () => onMonthChanged(DateTime(month.year, month.month - 1))
-                  : null,
+              onPressed: back,
               icon: const AppIcon(Icons.chevron_left_rounded),
               tooltip: localizations.previousMonthTooltip,
             ),
@@ -88,9 +121,7 @@ class _MonthCalendar extends StatelessWidget {
               ),
             ),
             IconButton(
-              onPressed: canGoOn
-                  ? () => onMonthChanged(DateTime(month.year, month.month + 1))
-                  : null,
+              onPressed: on,
               icon: const AppIcon(Icons.chevron_right_rounded),
               tooltip: localizations.nextMonthTooltip,
             ),

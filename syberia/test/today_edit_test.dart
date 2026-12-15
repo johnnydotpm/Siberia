@@ -106,8 +106,10 @@ Future<void> _edit(WidgetTester tester, {bool settle = true}) async {
   }
 }
 
+/// The tiles on Today, in order.
 List<TodayTile> _order(AppController controller) => [
-  for (final entry in controller.todayTiles.tiles) entry.tile,
+  for (final entry in controller.todayTiles.tiles)
+    if (controller.showsTodayTile(entry.tile)) entry.tile,
 ];
 
 void main() {

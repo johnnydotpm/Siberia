@@ -2,6 +2,20 @@ part of '../app_shell.dart';
 
 enum _AttendancePeriod { first, second, year }
 
+/// The entries of [records] that fall in [period].
+List<AttendanceRecord> _inPeriod(
+  List<AttendanceRecord> records,
+  _AttendancePeriod period,
+) => records
+    .where(
+      (item) => switch (period) {
+        _AttendancePeriod.first => item.semester == 1,
+        _AttendancePeriod.second => item.semester == 2,
+        _AttendancePeriod.year => true,
+      },
+    )
+    .toList();
+
 class _Attendance extends StatefulWidget {
   const _Attendance(this.controller);
   final AppController controller;
@@ -38,15 +52,7 @@ class _AttendanceState extends State<_Attendance>
         icon: Icons.fact_check_rounded,
       );
     }
-    final records = widget.controller.snapshot.attendance
-        .where(
-          (item) => switch (period) {
-            _AttendancePeriod.first => item.semester == 1,
-            _AttendancePeriod.second => item.semester == 2,
-            _AttendancePeriod.year => true,
-          },
-        )
-        .toList();
+    final records = _inPeriod(widget.controller.snapshot.attendance, period);
     final counts = {
       for (final kind in AttendanceKind.values)
         kind: records.where((item) => item.kind == kind).length,
@@ -85,8 +91,14 @@ class _AttendanceState extends State<_Attendance>
               selected: {period},
               onSelectionChanged: (value) {
                 HapticFeedback.selectionClick();
+                final coming = _inPeriod(
+                  widget.controller.snapshot.attendance,
+                  value.first,
+                );
                 setState(() => period = value.first);
-                refade();
+                // A period with the same entries, as the year while all are
+                // in the first semester, stays still.
+                if (!listEquals(records, coming)) refade();
               },
               segments: [
                 ButtonSegment(
