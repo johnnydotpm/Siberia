@@ -96,8 +96,48 @@ LiveLessonState? buildLiveLessonState(
       'startsIn': l10n.text('widgetStartsIn'),
       'lessonOf': l10n.text('widgetLessonOf'),
       'substitution': l10n.text('substitution'),
+      // The name of Android's notification channel.
+      'title': l10n.text('liveActivity'),
     },
   );
+}
+
+/// Every stretch [buildLiveLessonState] shows from [now] over the next
+/// [days], soonest first. Android's notification moves on through them by
+/// itself, without the app, until the next sync writes them anew.
+List<LiveLessonState> buildLiveLessonSchedule(
+  AppSnapshot data,
+  DateTime now,
+  AppLocalizations l10n, {
+  Map<String, String> shortNames = const {},
+  int days = 7,
+}) {
+  final until = DateTime(now.year, now.month, now.day + days);
+  final starts =
+      data.lessons
+          .where((lesson) => !lesson.cancelled && lesson.start.isBefore(until))
+          .map((lesson) => lesson.start)
+          .toList()
+        ..sort();
+  final schedule = <LiveLessonState>[];
+  var at = now;
+  while (schedule.length < 200) {
+    final state = buildLiveLessonState(data, at, l10n, shortNames: shortNames);
+    if (state != null) {
+      schedule.add(state);
+      at = state.to;
+      continue;
+    }
+    // Too early, or the day is over: on to an hour before the next day's
+    // first lesson.
+    final next = starts
+        .map((start) => start.subtract(liveActivityLead))
+        .where((start) => start.isAfter(at))
+        .firstOrNull;
+    if (next == null) break;
+    at = next;
+  }
+  return schedule;
 }
 
 /// One stretch of the school day on the lesson Live Activity.
@@ -165,30 +205,54 @@ class LiveLessonState {
   };
 }
 
-/// Talks to the iPhone's lesson Live Activity. Elsewhere (Android, web,
-/// tests) every call quietly does nothing.
+/// Talks to the iPhone's lesson Live Activity, and on Android to the
+/// ongoing notification that stands in for it. Elsewhere (web, tests) every
+/// call quietly does nothing.
 class LiveActivityBridge {
   const LiveActivityBridge();
 
   static const _channel = MethodChannel('siberia/live_activity');
 
-  bool get supported => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+  /// SharedPreferences key a headless Android worker writes the schedule to,
+  /// as it has no channel. SiberiaApplication.kt reads it from the
+  /// FlutterSharedPreferences file, so it must be written with the legacy
+  /// SharedPreferences API.
+  static const backgroundScheduleKey = 'background_live_lessons_v1';
+
+  bool get supported => !kIsWeb && (_ios || android);
+
+  bool get _ios => defaultTargetPlatform == TargetPlatform.iOS;
+
+  /// Whether the notification takes a whole [buildLiveLessonSchedule].
+  bool get android =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  /// The JSON list Android's notification reads, soonest first.
+  static String encodeSchedule(List<LiveLessonState> schedule) =>
+      jsonEncode([for (final state in schedule) state.toJson()]);
 
   /// Shows [state] for [profile], or ends the activity when it is null.
   /// Returns whether an activity shows it: iOS starts one only while the
-  /// app is on screen.
-  Future<bool> show(LiveLessonState? state, {required String profile}) async {
+  /// app is on screen. Android shows [schedule] instead, and ends the
+  /// notification when it is empty.
+  Future<bool> show(
+    LiveLessonState? state, {
+    required String profile,
+    List<LiveLessonState> schedule = const [],
+  }) async {
     if (!supported) return false;
-    if (state == null) {
+    if (android ? schedule.isEmpty : state == null) {
       await end();
       return false;
     }
     try {
-      return await _channel.invokeMethod<bool>('update', {
-            'state': jsonEncode(state.toJson()),
-            'profile': profile,
-          }) ??
-          false;
+      return await _channel.invokeMethod<bool>(
+            'update',
+            android
+                ? {'states': encodeSchedule(schedule)}
+                : {'state': jsonEncode(state!.toJson()), 'profile': profile},
+          ) ??
+          android;
     } on PlatformException {
       return false;
     } on MissingPluginException {

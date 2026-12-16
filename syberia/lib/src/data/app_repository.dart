@@ -19,6 +19,7 @@ import '../domain/profiles.dart';
 import '../domain/parent.dart';
 import '../home_widget.dart';
 import '../homework_done.dart';
+import '../live_activity.dart' show LiveActivityBridge;
 import '../school_notifications.dart';
 import 'demo_data.dart';
 import 'diary_plugins.dart';
@@ -1107,6 +1108,15 @@ class AppRepository {
     await (await _preferences).setString(
       HomeWidgetBridge.backgroundPayloadKey,
       jsonEncode({'payload': payload, 'profiles': profiles}),
+    );
+  }
+
+  /// Writes the lesson notification's schedule for the Android
+  /// [SiberiaApplication] listener, as a headless worker has no channel.
+  Future<void> saveBackgroundLiveSchedule(String schedule) async {
+    await (await _preferences).setString(
+      LiveActivityBridge.backgroundScheduleKey,
+      schedule,
     );
   }
 

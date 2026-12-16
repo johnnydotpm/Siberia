@@ -10,6 +10,7 @@ import 'package:syberia/src/data/librus/librus_client.dart';
 import 'package:syberia/src/data/snapshot_cache.dart';
 import 'package:syberia/src/domain/models.dart';
 import 'package:syberia/src/home_widget.dart';
+import 'package:syberia/src/live_activity.dart';
 import 'package:syberia/src/school_notifications.dart';
 
 const _profile = StudentProfile(
@@ -312,6 +313,65 @@ void main() {
     );
     expect(bridge.payloads, hasLength(1));
     expect(bridge.payloads.single, contains('"locale"'));
+  });
+
+  test('on Android the background hands the lesson notification the coming '
+      'days, and an empty list once it is turned off', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final now = clock.now();
+    final tomorrow = DateTime(now.year, now.month, now.day + 1, 8);
+    final saved = _snapshot('old', now);
+    seed(
+      AppSnapshot(
+        profile: saved.profile,
+        lessons: [
+          Lesson(
+            id: 'l1',
+            subject: 'Fizyka',
+            teacher: '',
+            room: '12',
+            start: tomorrow,
+            end: tomorrow.add(const Duration(minutes: 45)),
+          ),
+        ],
+        grades: const [],
+        events: const [],
+        messages: const [],
+        attendance: const [],
+        announcements: const [],
+        notices: const [],
+        lastSync: now,
+      ),
+    );
+    final repository = AppRepository();
+    await repository.load();
+    const key = 'flutter.${LiveActivityBridge.backgroundScheduleKey}';
+
+    await refreshLiveActivityInBackground(
+      repository,
+      const LiveActivityBridge(),
+    );
+    final schedule = jsonDecode(
+      (await SharedPreferences.getInstance()).getString(
+        LiveActivityBridge.backgroundScheduleKey,
+      )!,
+    ) as List;
+    expect([for (final state in schedule) state['phase']], ['break', 'lesson']);
+    expect(schedule.first['subject'], 'Fizyka');
+    expect(key, 'flutter.background_live_lessons_v1');
+
+    await repository.saveLiveActivity(false);
+    await refreshLiveActivityInBackground(
+      repository,
+      const LiveActivityBridge(),
+    );
+    expect(
+      (await SharedPreferences.getInstance()).getString(
+        LiveActivityBridge.backgroundScheduleKey,
+      ),
+      '[]',
+    );
   });
 }
 

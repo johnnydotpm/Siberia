@@ -434,7 +434,9 @@ Future<int> checkProfilesInBackground(
 
 /// Moves the lesson Live Activity on to the lesson of now, from the open
 /// profile's saved data or [checked]. iOS lets only the app on screen start
-/// one, so this only updates or ends a running one.
+/// one, so this only updates or ends a running one. On Android it hands the
+/// notification the coming days' schedule through SharedPreferences, as a
+/// headless worker has no channel.
 Future<void> refreshLiveActivityInBackground(
   AppRepository repository,
   LiveActivityBridge bridge, {
@@ -445,7 +447,11 @@ Future<void> refreshLiveActivityInBackground(
     final profiles = await repository.loadProfiles();
     final open = profiles.isEmpty ? null : repository.activeProfile;
     if (open == null || !await repository.reloadLiveActivity()) {
-      await bridge.end();
+      if (bridge.android) {
+        await repository.saveBackgroundLiveSchedule('[]');
+      } else {
+        await bridge.end();
+      }
       return;
     }
     final languageCode = await repository.loadLocale();
@@ -456,13 +462,22 @@ Future<void> refreshLiveActivityInBackground(
     );
     final data =
         checked[open.id] ?? await repository.loadProfileSnapshot(open.id);
+    final shortNames = await repository.loadSubjectShortNamesOf(open.id);
+    if (bridge.android) {
+      await repository.saveBackgroundLiveSchedule(
+        LiveActivityBridge.encodeSchedule(
+          buildLiveLessonSchedule(
+            data,
+            clock.now(),
+            l10n,
+            shortNames: shortNames,
+          ),
+        ),
+      );
+      return;
+    }
     await bridge.show(
-      buildLiveLessonState(
-        data,
-        clock.now(),
-        l10n,
-        shortNames: await repository.loadSubjectShortNamesOf(open.id),
-      ),
+      buildLiveLessonState(data, clock.now(), l10n, shortNames: shortNames),
       profile: open.id,
     );
   } on Object {

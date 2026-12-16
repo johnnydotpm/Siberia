@@ -9,6 +9,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         HomeWidgetChannel.register(this, flutterEngine.dartExecutor.binaryMessenger)
+        LessonNotification.register(this, flutterEngine.dartExecutor.binaryMessenger)
         frameRate = FrameRateChannel.register(this, flutterEngine.dartExecutor.binaryMessenger)
         VpnChannel.register(this, flutterEngine.dartExecutor.binaryMessenger)
         WallpaperColorsChannel.register(this, flutterEngine.dartExecutor.binaryMessenger)

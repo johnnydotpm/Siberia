@@ -1,4 +1,8 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:syberia/src/domain/models.dart';
 import 'package:syberia/src/l10n/app_localizations.dart';
@@ -120,5 +124,66 @@ void main() {
     expect(json['count'], 3);
     expect(json.containsKey('nextSubject'), isFalse);
     expect(json['labels'], containsPair('lessonOf', 'lekcja %d z %d'));
+  });
+
+  test('lays out the coming days for Android, lesson by lesson', () {
+    final schedule = buildLiveLessonSchedule(day, _at(6, 0), _l10n);
+    // Today from an hour before the first lesson, then tomorrow the same way.
+    expect(
+      [
+        for (final state in schedule)
+          (state.subject, state.lessonNow, state.from, state.to),
+      ],
+      [
+        ('Matematyka', false, _at(7, 0), _at(8, 0)),
+        ('Matematyka', true, _at(8, 0), _at(8, 45)),
+        ('Fizyka', false, _at(8, 45), _at(8, 55)),
+        ('Fizyka', true, _at(8, 55), _at(9, 40)),
+        ('Historia', false, _at(9, 40), _at(10, 45)),
+        ('Historia', true, _at(10, 45), _at(11, 30)),
+        ('Biologia', false, _at(31, 0), _at(32, 0)),
+        ('Biologia', true, _at(32, 0), _at(32, 45)),
+      ],
+    );
+    expect(
+      schedule.first.labels,
+      containsPair('title', 'Lekcja na ekranie blokady'),
+    );
+    // Lessons past the horizon are left for a later sync.
+    expect(
+      buildLiveLessonSchedule(day, _at(6, 0), _l10n, days: 1).last.subject,
+      'Historia',
+    );
+    expect(buildLiveLessonSchedule(day, _at(33, 0), _l10n), isEmpty);
+  });
+
+  test('hands Android the schedule, and ends it when there is none', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final calls = <MethodCall>[];
+    const channel = MethodChannel('siberia/live_activity');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          return null;
+        });
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null),
+    );
+    const bridge = LiveActivityBridge();
+    final schedule = buildLiveLessonSchedule(day, _at(6, 0), _l10n);
+
+    expect(
+      await bridge.show(null, profile: 'test', schedule: schedule),
+      isTrue,
+    );
+    expect(await bridge.show(null, profile: 'test'), isFalse);
+
+    expect(calls.map((call) => call.method), ['update', 'end']);
+    final sent = jsonDecode(calls.first.arguments['states'] as String) as List;
+    expect(sent, hasLength(schedule.length));
+    expect((sent.first as Map)['subject'], 'Matematyka');
   });
 }

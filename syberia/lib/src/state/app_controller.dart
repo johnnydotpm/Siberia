@@ -1171,17 +1171,24 @@ class AppController extends ChangeNotifier {
     final data = _snapshot;
     if (data == null) return;
     final now = clock.now();
-    final state = _liveActivityOn && (isDemo || data.profile.connected)
-        ? buildLiveLessonState(
+    final on = _liveActivityOn && (isDemo || data.profile.connected);
+    final l10n = AppLocalizations(
+      _locale ?? PlatformDispatcher.instance.locale,
+    );
+    final state = on
+        ? buildLiveLessonState(data, now, l10n, shortNames: _subjectShortNames)
+        : null;
+    final schedule = on && bridge.android
+        ? buildLiveLessonSchedule(
             data,
             now,
-            AppLocalizations(_locale ?? PlatformDispatcher.instance.locale),
+            l10n,
             shortNames: _subjectShortNames,
           )
-        : null;
+        : const <LiveLessonState>[];
     unawaited(
       bridge
-          .show(state, profile: activeProfile?.id ?? '')
+          .show(state, profile: activeProfile?.id ?? '', schedule: schedule)
           .catchError((Object _) => false),
     );
     if (!_liveActivityOn) return;

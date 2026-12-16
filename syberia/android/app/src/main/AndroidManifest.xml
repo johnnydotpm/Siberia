@@ -16,6 +16,9 @@
     <uses-permission
         android:name="android.permission.SCHEDULE_EXACT_ALARM"
         android:maxSdkVersion="32" />
+    <!-- Android 16 shows the lesson notification as a Live Update. Granted
+         with the app. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <!-- enableOnBackInvokedCallback: Android 14's predictive back. Flutter
          takes the gesture, previews the page underneath and, at the root,
          lets the system show the way home. -->
@@ -85,6 +88,16 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/next_lesson_widget_info" />
+        </receiver>
+        <!-- Moves the lesson notification on, and puts it back after a
+             restart or an update. -->
+        <receiver
+            android:name=".LessonNotificationReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
         </receiver>
         <!-- Show the scheduled test reminders, and schedule them again after
              a restart or an update. -->

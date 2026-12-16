@@ -20,6 +20,7 @@ class _Settings extends StatelessWidget {
   Widget build(BuildContext context) {
     final bridge = controller.homeWidget ?? const HomeWidgetBridge();
     final ios = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+    final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
     final settings = controller.gradeAverage;
     final notifications = controller.notificationSettings;
     final enabledCategories = SchoolNotificationCategory.values
@@ -324,12 +325,18 @@ class _Settings extends StatelessWidget {
               _HomeWidgetsRow(bridge, controller),
               if (ios && controller.profiles.length > 1)
                 _WidgetProfileRow(controller),
-              if (ios)
+              if (ios || android)
                 _SwitchTile(
                   key: const ValueKey('settings-live-activity'),
                   secondary: const _SettingsIcon(Icons.schedule_rounded),
                   title: Text(context.tr('liveActivity')),
-                  subtitle: Text(context.tr('liveActivityDescription')),
+                  subtitle: Text(
+                    context.tr(
+                      android
+                          ? 'liveActivityDescriptionAndroid'
+                          : 'liveActivityDescription',
+                    ),
+                  ),
                   value: controller.liveActivityOn,
                   onChanged: controller.setLiveActivity,
                 ),

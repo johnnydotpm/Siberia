@@ -16,7 +16,7 @@ import org.json.JSONObject
  * The key is written by Dart's legacy SharedPreferences API, which keeps its
  * values in the FlutterSharedPreferences file with the "flutter." prefix.
  * SharedPreferencesAsync stores elsewhere, so the Dart side must not move
- * this key to it.
+ * this key to it. The lesson notification's schedule comes the same way.
  */
 class SiberiaApplication : Application() {
     private var flutterPreferences: SharedPreferences? = null
@@ -26,6 +26,9 @@ class SiberiaApplication : Application() {
             if (key == BACKGROUND_WIDGET_KEY) {
                 applyPendingWidgetUpdate(prefs)
             }
+            if (key == BACKGROUND_LIVE_KEY) {
+                applyPendingLiveLessons(prefs)
+            }
         }
 
     override fun onCreate() {
@@ -34,6 +37,13 @@ class SiberiaApplication : Application() {
         flutterPreferences = prefs
         prefs.registerOnSharedPreferenceChangeListener(widgetListener)
         applyPendingWidgetUpdate(prefs)
+        applyPendingLiveLessons(prefs)
+    }
+
+    private fun applyPendingLiveLessons(prefs: SharedPreferences) {
+        val raw = prefs.getString(BACKGROUND_LIVE_KEY, null) ?: return
+        prefs.edit().remove(BACKGROUND_LIVE_KEY).apply()
+        LessonNotification.save(this, raw)
     }
 
     private fun applyPendingWidgetUpdate(prefs: SharedPreferences) {
@@ -63,5 +73,6 @@ class SiberiaApplication : Application() {
     companion object {
         private const val FLUTTER_PREFERENCES = "FlutterSharedPreferences"
         private const val BACKGROUND_WIDGET_KEY = "flutter.background_widget_payload_v1"
+        private const val BACKGROUND_LIVE_KEY = "flutter.background_live_lessons_v1"
     }
 }
