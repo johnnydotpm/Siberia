@@ -89,6 +89,117 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/next_lesson_widget_info" />
         </receiver>
+        <!-- The school widgets besides Next lesson, one per kind. -->
+        <receiver
+            android:name=".DayPlanWidget"
+            android:exported="false"
+            android:label="@string/school_widget_day_plan_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_day_plan_info" />
+        </receiver>
+        <receiver
+            android:name=".TestsWidget"
+            android:exported="false"
+            android:label="@string/school_widget_tests_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_tests_info" />
+        </receiver>
+        <receiver
+            android:name=".HomeworkWidget"
+            android:exported="false"
+            android:label="@string/school_widget_homework_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_homework_info" />
+        </receiver>
+        <receiver
+            android:name=".LuckyWidget"
+            android:exported="false"
+            android:label="@string/school_widget_lucky_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_lucky_info" />
+        </receiver>
+        <receiver
+            android:name=".GradesWidget"
+            android:exported="false"
+            android:label="@string/school_widget_grades_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_grades_info" />
+        </receiver>
+        <receiver
+            android:name=".AverageWidget"
+            android:exported="false"
+            android:label="@string/school_widget_average_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_average_info" />
+        </receiver>
+        <receiver
+            android:name=".MessagesWidget"
+            android:exported="false"
+            android:label="@string/school_widget_messages_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_messages_info" />
+        </receiver>
+        <receiver
+            android:name=".BreakWidget"
+            android:exported="false"
+            android:label="@string/school_widget_breaks_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_breaks_info" />
+        </receiver>
+        <receiver
+            android:name=".AttendanceWidget"
+            android:exported="false"
+            android:label="@string/school_widget_attendance_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_attendance_info" />
+        </receiver>
+        <receiver
+            android:name=".TomorrowWidget"
+            android:exported="false"
+            android:label="@string/school_widget_tomorrow_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_tomorrow_info" />
+        </receiver>
         <!-- Moves the lesson notification on, and puts it back after a
              restart or an update. -->
         <receiver

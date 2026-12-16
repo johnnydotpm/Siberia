@@ -59,8 +59,8 @@ class NextLessonWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        /** The lessons of the profile chosen for widgets in the app. */
-        private const val PAYLOAD_KEY = "next_lessons_v1"
+        /** The lessons of the profile chosen for widgets in the app; the school widgets read it too. */
+        internal const val PAYLOAD_KEY = "next_lessons_v1"
 
         /** Each profile's lessons, for the widgets set to show it. */
         private const val PROFILE_PREFIX = "${PAYLOAD_KEY}_"
@@ -81,6 +81,7 @@ class NextLessonWidgetProvider : AppWidgetProvider() {
                     .forEach { remove(it) }
                 profiles.forEach { (id, raw) -> putString(profileKey(id), raw) }
             }.apply()
+            SchoolWidgets.refreshAll(context)
             val manager = AppWidgetManager.getInstance(context)
             val ids = widgetIds(context)
             if (ids.isEmpty()) return
@@ -96,6 +97,7 @@ class NextLessonWidgetProvider : AppWidgetProvider() {
         /** Redraws the widgets nobody has set up, after the default theme changed. */
         fun refreshDefaults(context: Context) {
             widgetIds(context).filter { WidgetConfig.usesDefaults(context, it) }.forEach { refresh(context, it) }
+            SchoolWidgets.refreshAll(context)
         }
 
         /**
@@ -172,34 +174,7 @@ class NextLessonWidgetProvider : AppWidgetProvider() {
 
         private fun render(context: Context, manager: AppWidgetManager, id: Int, payload: WidgetPayload?) {
             val layouts = LessonLayouts(context, payload, WidgetConfig.load(context, id), System.currentTimeMillis())
-            val options = manager.getAppWidgetOptions(id)
-            val sizes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) widgetSizes(options) else emptyList()
-            val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && sizes.isNotEmpty()) {
-                // The launcher picks the layout made for its exact size, in
-                // portrait and in landscape.
-                RemoteViews(sizes.take(16).associateWith { layouts.build(it.width, it.height) })
-            } else {
-                // Before Android 12 the portrait size is the minimum width and
-                // the maximum height.
-                val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
-                val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
-                layouts.build(
-                    if (width > 0) width.toFloat() else 170f,
-                    if (height > 0) height.toFloat() else 170f,
-                )
-            }
-            manager.updateAppWidget(id, views)
-        }
-
-        @TargetApi(Build.VERSION_CODES.S)
-        private fun widgetSizes(options: Bundle): List<SizeF> {
-            val sizes: List<SizeF>? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                options.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java)
-            } else {
-                @Suppress("DEPRECATION")
-                options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
-            }
-            return sizes.orEmpty()
+            manager.updateAppWidget(id, sizedViews(manager.getAppWidgetOptions(id), layouts::build))
         }
 
         /**
@@ -239,6 +214,32 @@ class NextLessonWidgetProvider : AppWidgetProvider() {
             )
         }
     }
+}
+
+/** The views [build] makes for each size the launcher may show a widget at, in dp. */
+internal fun sizedViews(options: Bundle, build: (Float, Float) -> RemoteViews): RemoteViews {
+    val sizes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) widgetSizes(options) else emptyList()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && sizes.isNotEmpty()) {
+        // The launcher picks the layout made for its exact size, in portrait
+        // and in landscape.
+        return RemoteViews(sizes.take(16).associateWith { build(it.width, it.height) })
+    }
+    // Before Android 12 the portrait size is the minimum width and the
+    // maximum height.
+    val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+    val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+    return build(if (width > 0) width.toFloat() else 170f, if (height > 0) height.toFloat() else 170f)
+}
+
+@TargetApi(Build.VERSION_CODES.S)
+private fun widgetSizes(options: Bundle): List<SizeF> {
+    val sizes: List<SizeF>? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        options.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java)
+    } else {
+        @Suppress("DEPRECATION")
+        options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+    }
+    return sizes.orEmpty()
 }
 
 /** How long before a lesson its countdown appears. */
@@ -284,7 +285,7 @@ private data class LessonBlock(
 )
 
 /** The drawables and colours of one widget theme. */
-private class WidgetPalette(
+internal class WidgetPalette(
     val background: Int,
     val pill: Int,
     val line: Int,

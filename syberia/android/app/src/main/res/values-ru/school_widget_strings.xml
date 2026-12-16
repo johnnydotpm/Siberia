@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Names and descriptions of the school widgets in the widget picker. -->
+<resources>
+    <string name="school_widget_open_app">Откройте SiberiaGB, чтобы загрузить данные</string>
+    <string name="school_widget_day_plan_name">План дня</string>
+    <string name="school_widget_day_plan_description">Все уроки дня с кабинетами, заменами и контрольными.</string>
+    <string name="school_widget_tests_name">Контрольные</string>
+    <string name="school_widget_tests_description">Ближайшие контрольные и самостоятельные.</string>
+    <string name="school_widget_homework_name">Домашние задания</string>
+    <string name="school_widget_homework_description">Домашние задания по сроку сдачи.</string>
+    <string name="school_widget_lucky_name">Счастливый номер</string>
+    <string name="school_widget_lucky_description">Сегодняшний счастливый номер из дневника.</string>
+    <string name="school_widget_grades_name">Последние оценки</string>
+    <string name="school_widget_grades_description">Четыре последние оценки в цвете.</string>
+    <string name="school_widget_average_name">Средний балл</string>
+    <string name="school_widget_average_description">Средний балл по предметам, изменение за неделю и самый низкий.</string>
+    <string name="school_widget_messages_name">Сообщения</string>
+    <string name="school_widget_messages_description">Непрочитанные сообщения и объявления.</string>
+    <string name="school_widget_breaks_name">До каникул</string>
+    <string name="school_widget_breaks_description">Сколько дней осталось до ближайших выходных.</string>
+    <string name="school_widget_attendance_name">Посещаемость</string>
+    <string name="school_widget_attendance_description">Посещаемость и пропуски без уважительной причины.</string>
+    <string name="school_widget_tomorrow_name">Завтра</string>
+    <string name="school_widget_tomorrow_description">Когда начинается и заканчивается следующий учебный день.</string>
+</resources>

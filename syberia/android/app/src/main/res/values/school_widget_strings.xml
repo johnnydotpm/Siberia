@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Names and descriptions of the school widgets in the widget picker. -->
+<resources>
+    <string name="school_widget_open_app">Open SiberiaGB to load your data</string>
+    <string name="school_widget_day_plan_name">Day plan</string>
+    <string name="school_widget_day_plan_description">All of the day\'s lessons with rooms, substitutions and tests.</string>
+    <string name="school_widget_tests_name">Tests</string>
+    <string name="school_widget_tests_description">The next tests and quizzes.</string>
+    <string name="school_widget_homework_name">Homework</string>
+    <string name="school_widget_homework_description">Homework to do, soonest first.</string>
+    <string name="school_widget_lucky_name">Lucky number</string>
+    <string name="school_widget_lucky_description">Today\'s lucky number from the diary.</string>
+    <string name="school_widget_grades_name">Latest grades</string>
+    <string name="school_widget_grades_description">Your four latest grades in colour.</string>
+    <string name="school_widget_average_name">Average</string>
+    <string name="school_widget_average_description">The average of your subjects, its change this week and the lowest one.</string>
+    <string name="school_widget_messages_name">Messages</string>
+    <string name="school_widget_messages_description">Unread messages and announcements.</string>
+    <string name="school_widget_breaks_name">Until the break</string>
+    <string name="school_widget_breaks_description">How many days are left until the next days off.</string>
+    <string name="school_widget_attendance_name">Attendance</string>
+    <string name="school_widget_attendance_description">Attendance and absences still to excuse.</string>
+    <string name="school_widget_tomorrow_name">Tomorrow</string>
+    <string name="school_widget_tomorrow_description">When the next school day starts and ends, and what is on it.</string>
+</resources>

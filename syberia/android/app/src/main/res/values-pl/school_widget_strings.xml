@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Names and descriptions of the school widgets in the widget picker. -->
+<resources>
+    <string name="school_widget_open_app">Otwórz SiberiaGB, aby pobrać dane</string>
+    <string name="school_widget_day_plan_name">Plan dnia</string>
+    <string name="school_widget_day_plan_description">Wszystkie lekcje dnia z salami, zastępstwami i sprawdzianami.</string>
+    <string name="school_widget_tests_name">Sprawdziany</string>
+    <string name="school_widget_tests_description">Najbliższe sprawdziany i kartkówki.</string>
+    <string name="school_widget_homework_name">Zadania domowe</string>
+    <string name="school_widget_homework_description">Zadania do zrobienia, od najbliższego terminu.</string>
+    <string name="school_widget_lucky_name">Szczęśliwy numerek</string>
+    <string name="school_widget_lucky_description">Dzisiejszy szczęśliwy numerek z dziennika.</string>
+    <string name="school_widget_grades_name">Ostatnie oceny</string>
+    <string name="school_widget_grades_description">Cztery ostatnie oceny w kolorach.</string>
+    <string name="school_widget_average_name">Średnia</string>
+    <string name="school_widget_average_description">Średnia z przedmiotów, zmiana od tygodnia i najniższa średnia.</string>
+    <string name="school_widget_messages_name">Wiadomości</string>
+    <string name="school_widget_messages_description">Nieprzeczytane wiadomości i ogłoszenia.</string>
+    <string name="school_widget_breaks_name">Do wolnego</string>
+    <string name="school_widget_breaks_description">Ile dni zostało do najbliższych dni wolnych.</string>
+    <string name="school_widget_attendance_name">Frekwencja</string>
+    <string name="school_widget_attendance_description">Frekwencja i godziny do usprawiedliwienia.</string>
+    <string name="school_widget_tomorrow_name">Jutro</string>
+    <string name="school_widget_tomorrow_description">Kiedy zaczynasz i kończysz następnego dnia i co cię czeka.</string>
+</resources>

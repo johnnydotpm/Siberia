@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Names and descriptions of the school widgets in the widget picker. -->
+<resources>
+    <string name="school_widget_open_app">Öffne SiberiaGB, um die Daten zu laden</string>
+    <string name="school_widget_day_plan_name">Tagesplan</string>
+    <string name="school_widget_day_plan_description">Alle Stunden des Tages mit Räumen, Vertretungen und Prüfungen.</string>
+    <string name="school_widget_tests_name">Prüfungen</string>
+    <string name="school_widget_tests_description">Die nächsten Prüfungen und Tests.</string>
+    <string name="school_widget_homework_name">Hausaufgaben</string>
+    <string name="school_widget_homework_description">Offene Hausaufgaben, die nächste zuerst.</string>
+    <string name="school_widget_lucky_name">Glückszahl</string>
+    <string name="school_widget_lucky_description">Die heutige Glückszahl aus dem Klassenbuch.</string>
+    <string name="school_widget_grades_name">Neueste Noten</string>
+    <string name="school_widget_grades_description">Die vier neuesten Noten in Farbe.</string>
+    <string name="school_widget_average_name">Durchschnitt</string>
+    <string name="school_widget_average_description">Der Durchschnitt der Fächer, die Änderung seit einer Woche und der niedrigste.</string>
+    <string name="school_widget_messages_name">Nachrichten</string>
+    <string name="school_widget_messages_description">Ungelesene Nachrichten und Mitteilungen.</string>
+    <string name="school_widget_breaks_name">Bis zu den Ferien</string>
+    <string name="school_widget_breaks_description">Wie viele Tage bis zu den nächsten freien Tagen bleiben.</string>
+    <string name="school_widget_attendance_name">Anwesenheit</string>
+    <string name="school_widget_attendance_description">Anwesenheit und noch unentschuldigte Fehlstunden.</string>
+    <string name="school_widget_tomorrow_name">Morgen</string>
+    <string name="school_widget_tomorrow_description">Wann der nächste Schultag beginnt und endet und was ansteht.</string>
+</resources>
