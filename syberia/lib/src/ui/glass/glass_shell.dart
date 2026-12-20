@@ -954,37 +954,60 @@ class _BottomBar extends StatelessWidget {
   }
 }
 
-/// The side menu as a glass panel from the top of the screen to the bottom,
-/// against its left edge. Its items stay clear of the notch and the home
-/// indicator.
+/// The side menu as a card of glass that floats beside the screen's left
+/// edge, as iOS 26's sidebars do: below the status bar, which stays in
+/// sight, a gap from the edges, and every corner rounded.
 class _GlassDrawer extends StatelessWidget {
   const _GlassDrawer({required this.child});
 
   final Widget child;
 
+  /// The gap between the card and the screen's edges.
+  static const _inset = 8.0;
+
   @override
-  Widget build(BuildContext context) => Drawer(
-    width: math.min(320.0, MediaQuery.sizeOf(context).width - 64),
-    backgroundColor: Colors.transparent,
-    surfaceTintColor: Colors.transparent,
-    shadowColor: Colors.transparent,
-    elevation: 0,
-    // The glass rounds its own corners. A rounded Material shape would clip
-    // the platform view and flatten the material.
-    shape: const RoundedRectangleBorder(),
-    clipBehavior: Clip.none,
-    // Liquid glass, as iOS 26's sidebars are: the page shows through it,
-    // not a panel's glass that holds it back.
-    child: GlassPanel(
-      radius: 32,
-      clear: true,
-      child: SafeArea(
-        right: false,
-        minimum: const EdgeInsets.only(top: 8, bottom: 8),
-        child: child,
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final safe = media.viewPadding;
+    return Drawer(
+      width: math.min(320.0, media.size.width - 64),
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      shadowColor: Colors.transparent,
+      elevation: 0,
+      // The glass rounds its own corners. A rounded Material shape would clip
+      // the platform view and flatten the material.
+      shape: const RoundedRectangleBorder(),
+      clipBehavior: Clip.none,
+      child: Padding(
+        // Clear of the status bar and, at the bottom, of most of the home
+        // indicator, which may sit over the card's edge as it does over
+        // any other glass.
+        padding: EdgeInsets.fromLTRB(
+          _inset + safe.left,
+          safe.top + _inset / 2,
+          _inset,
+          math.max(_inset, safe.bottom - 14),
+        ),
+        // Liquid glass, as iOS 26's sidebars are: the page shows through it,
+        // not a panel's glass that holds it back.
+        child: GlassPanel(
+          radius: 28,
+          clear: true,
+          child: MediaQuery.removePadding(
+            context: context,
+            removeTop: true,
+            removeBottom: true,
+            removeLeft: true,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: child,
+            ),
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Smoothstep: from 0 to 1 over [t] from 0 to 1, flat at both ends.
