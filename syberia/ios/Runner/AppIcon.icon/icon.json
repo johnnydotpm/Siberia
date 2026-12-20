@@ -26,6 +26,12 @@
               "value": {
                 "solid": "extended-srgb:0.94902,0.70980,0.26667,1.00000"
               }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:1.00000,1.00000"
+              }
             }
           ]
         }
@@ -53,6 +59,12 @@
               "value": {
                 "solid": "extended-srgb:1.00000,1.00000,1.00000,1.00000"
               }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:1.00000,1.00000"
+              }
             }
           ]
         },
@@ -65,6 +77,12 @@
               "appearance": "dark",
               "value": {
                 "solid": "extended-srgb:0.62353,0.80392,0.87843,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:0.82000,1.00000"
               }
             }
           ]
@@ -92,6 +110,12 @@
               "appearance": "dark",
               "value": {
                 "solid": "extended-srgb:0.24314,0.47843,0.57255,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:0.55000,1.00000"
               }
             }
           ]
