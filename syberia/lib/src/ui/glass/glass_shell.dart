@@ -955,8 +955,9 @@ class _BottomBar extends StatelessWidget {
 }
 
 /// The side menu as a card of glass that floats beside the screen's left
-/// edge, as iOS 26's sidebars do: below the status bar, which stays in
-/// sight, a gap from the edges, and every corner rounded.
+/// edge, as iOS 26's sidebars do: its top level with the top bar's buttons,
+/// so it covers the menu button whole and the status bar stays in sight, a
+/// gap from the edges, and every corner rounded.
 class _GlassDrawer extends StatelessWidget {
   const _GlassDrawer({required this.child});
 
@@ -964,6 +965,9 @@ class _GlassDrawer extends StatelessWidget {
 
   /// The gap between the card and the screen's edges.
   static const _inset = 8.0;
+
+  /// The height of the top bar's buttons, whose top the card starts at.
+  static const _barButton = 44.0;
 
   @override
   Widget build(BuildContext context) {
@@ -980,12 +984,18 @@ class _GlassDrawer extends StatelessWidget {
       shape: const RoundedRectangleBorder(),
       clipBehavior: Clip.none,
       child: Padding(
-        // Clear of the status bar and, at the bottom, of most of the home
-        // indicator, which may sit over the card's edge as it does over
+        // Level with the top of the bar's buttons, which UIKit centres a
+        // little below the status bar, and at the bottom clear of most of the
+        // home indicator, which may sit over the card's edge as it does over
         // any other glass.
         padding: EdgeInsets.fromLTRB(
           _inset + safe.left,
-          safe.top + _inset / 2,
+          safe.top +
+              math.max(
+                0.0,
+                GlassPlatform.metrics.value.navigationBarCenter -
+                    _barButton / 2,
+              ),
           _inset,
           math.max(_inset, safe.bottom - 14),
         ),
