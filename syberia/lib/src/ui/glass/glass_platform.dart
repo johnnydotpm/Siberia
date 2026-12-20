@@ -209,6 +209,40 @@ abstract final class GlassPlatform {
     }
   }
 
+  /// Lays a picture of the whole screen, UIKit's glass views included, over
+  /// it, for a change of the look to happen beneath. True once it is there.
+  static Future<bool> coverScreen() async {
+    if (_backend != GlassBackend.uikit) return false;
+    try {
+      return await _channel.invokeMethod<bool>('coverScreen') ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  /// Takes the picture [coverScreen] laid away, as a circle opening from
+  /// [origin] ('reveal'), a fade ('dissolve') or moving back ('zoom').
+  static Future<void> uncoverScreen({
+    required String kind,
+    required Duration duration,
+    Offset? origin,
+  }) async {
+    try {
+      await _channel.invokeMethod<void>('uncoverScreen', {
+        'kind': kind,
+        'milliseconds': duration.inMilliseconds,
+        if (origin != null) 'x': origin.dx,
+        if (origin != null) 'y': origin.dy,
+      });
+    } on PlatformException {
+      // The picture stays only until the next cover.
+    } on MissingPluginException {
+      // Nothing was laid.
+    }
+  }
+
   /// Asks for a time on UIKit's own wheels, in a sheet of its own, where
   /// UIKit draws the glass. [minutes] after midnight to start from.
   ///

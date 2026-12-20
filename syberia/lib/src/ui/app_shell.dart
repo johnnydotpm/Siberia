@@ -856,6 +856,129 @@ class _MenuScrollPhysics extends ScrollPhysics {
       super.shouldAcceptUserOffset(position);
 }
 
+/// A row of the side menu in the glass design, as in an iPhone's sidebars:
+/// an outlined symbol in the text's colour, filled and in the accent colour
+/// once its page is open, as in Notes and Music;
+/// the open page on a rounded fill; a press that dims the row instead of
+/// spreading ink; and an unread count in grey, as Mail shows it.
+class _GlassMenuRow extends StatefulWidget {
+  const _GlassMenuRow({
+    super.key,
+    required this.height,
+    required this.selected,
+    required this.icon,
+    required this.selectedIcon,
+    required this.label,
+    required this.onTap,
+    this.iconScale = 1,
+    this.mirrored = false,
+    this.count,
+  });
+
+  final double height;
+  final bool selected;
+  final IconData icon;
+  final IconData selectedIcon;
+  final double iconScale;
+  final bool mirrored;
+  final String label;
+  final String? count;
+  final VoidCallback onTap;
+
+  @override
+  State<_GlassMenuRow> createState() => _GlassMenuRowState();
+}
+
+class _GlassMenuRowState extends State<_GlassMenuRow> {
+  bool _pressed = false;
+
+  void _press(bool value) {
+    if (_pressed != value) setState(() => _pressed = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final selected = widget.selected;
+    final fill = selected
+        ? colors.onSurface.withValues(alpha: dark ? 0.14 : 0.08)
+        : _pressed
+        ? colors.onSurface.withValues(alpha: dark ? 0.10 : 0.06)
+        : colors.onSurface.withValues(alpha: 0);
+    Widget icon = Icon(
+      selected ? widget.selectedIcon : widget.icon,
+      size: 22 * widget.iconScale,
+      color: selected ? colors.primary : colors.onSurface,
+    );
+    if (widget.mirrored) {
+      icon = Transform.flip(flipX: true, child: icon);
+    }
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => _press(true),
+        onTapUp: (_) => _press(false),
+        onTapCancel: () => _press(false),
+        onTap: widget.onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+          child: AnimatedContainer(
+            duration: Duration(milliseconds: _pressed ? 60 : 220),
+            curve: Curves.easeOut,
+            height: widget.height,
+            padding: const EdgeInsetsDirectional.only(start: 14, end: 16),
+            decoration: BoxDecoration(
+              color: fill,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              children: [
+                SizedBox(width: 28, child: Center(child: icon)),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: 17,
+                        letterSpacing: -0.43,
+                        fontWeight: selected
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                        color: colors.onSurface,
+                      ),
+                    ),
+                  ),
+                ),
+                if (widget.count case final count?)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 8),
+                    child: Text(
+                      count,
+                      style: TextStyle(
+                        fontSize: 17,
+                        letterSpacing: -0.43,
+                        fontFeatures: _tabular,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _SideNavigation extends StatelessWidget {
   const _SideNavigation({
     required this.controller,
@@ -933,6 +1056,37 @@ class _SideNavigation extends StatelessWidget {
                     itemCount: entries.length,
                     itemBuilder: (context, index) {
                       final entry = entries[index];
+                      if (glass) {
+                        final unread = controller.snapshot.unreadMessages;
+                        return _GlassMenuRow(
+                          key: ValueKey('drawer-entry-$index'),
+                          height: row ?? 48,
+                          selected: controller.tabIndex == index,
+                          icon: index < _tabLooks.length
+                              ? _tabLooks[index].symbol.icon
+                              : CupertinoIcons.gear_alt,
+                          selectedIcon: index < _tabLooks.length
+                              ? (_tabLooks[index].selectedSymbol ??
+                                        _tabLooks[index].symbol)
+                                    .icon
+                              : CupertinoIcons.gear_alt_fill,
+                          iconScale: index < _tabLooks.length
+                              ? _tabLooks[index].symbol.scale
+                              : 1,
+                          mirrored:
+                              index < _tabLooks.length &&
+                              _tabLooks[index].symbol.mirrored,
+                          label: context.tr(entry.$2),
+                          count: index == 5 && unread > 0
+                              ? badgeText(unread)
+                              : null,
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            controller.selectTab(index);
+                            if (!permanent) Navigator.pop(context);
+                          },
+                        );
+                      }
                       return Padding(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
@@ -985,6 +1139,13 @@ class _SideNavigation extends StatelessWidget {
               padding: const EdgeInsets.all(14),
               child: ListTile(
                 key: const ValueKey('drawer-profile'),
+                // iOS rows dim when pressed; no ink spreads from the finger.
+                splashColor: glass ? Colors.transparent : null,
+                shape: glass
+                    ? RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      )
+                    : null,
                 leading: _OpenProfileSign(
                   controller,
                   news: controller.otherProfilesHaveNews,

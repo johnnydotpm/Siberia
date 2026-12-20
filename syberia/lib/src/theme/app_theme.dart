@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -250,7 +253,7 @@ abstract final class AppTheme {
         : brightness == Brightness.light
         ? const Color(0xFFF3F6F7)
         : const Color(0xFF101416);
-    return ThemeData(
+    final theme = ThemeData(
       useMaterial3: true,
       brightness: brightness,
       colorScheme: colors,
@@ -310,5 +313,78 @@ abstract final class AppTheme {
         ),
       ),
     );
+    final double Function(double size)? tracking = likeIos
+        ? interTracking
+        : switch (defaultTargetPlatform) {
+            TargetPlatform.iOS || TargetPlatform.macOS => systemTracking,
+            _ => null,
+          };
+    if (tracking == null) return theme;
+    return theme.copyWith(
+      textTheme: _appleLikeTracking(theme, theme.textTheme, tracking),
+      primaryTextTheme: _appleLikeTracking(
+        theme,
+        theme.primaryTextTheme,
+        tracking,
+      ),
+    );
+  }
+
+  /// Material's type scale spaces its letters for Roboto, as much as half a
+  /// point apart in body text, which in Apple's system font or in Inter
+  /// reads loose and nothing like an iPhone's. Each style takes instead the
+  /// tracking its typeface's makers give for its size: a hair open below 12
+  /// points, tighter from there.
+  ///
+  /// A theme's own styles carry colours and the typeface only: their sizes
+  /// come from the typography's geometry, which MaterialApp lays under them.
+  static TextTheme _appleLikeTracking(
+    ThemeData theme,
+    TextTheme text,
+    double Function(double size) tracking,
+  ) {
+    final geometry = theme.typography.englishLike;
+    TextStyle? tracked(TextStyle? style, TextStyle? sized) {
+      final size = style?.fontSize ?? sized?.fontSize;
+      if (style == null || size == null) return style;
+      return style.copyWith(letterSpacing: tracking(size));
+    }
+
+    return text.copyWith(
+      displayLarge: tracked(text.displayLarge, geometry.displayLarge),
+      displayMedium: tracked(text.displayMedium, geometry.displayMedium),
+      displaySmall: tracked(text.displaySmall, geometry.displaySmall),
+      headlineLarge: tracked(text.headlineLarge, geometry.headlineLarge),
+      headlineMedium: tracked(text.headlineMedium, geometry.headlineMedium),
+      headlineSmall: tracked(text.headlineSmall, geometry.headlineSmall),
+      titleLarge: tracked(text.titleLarge, geometry.titleLarge),
+      titleMedium: tracked(text.titleMedium, geometry.titleMedium),
+      titleSmall: tracked(text.titleSmall, geometry.titleSmall),
+      bodyLarge: tracked(text.bodyLarge, geometry.bodyLarge),
+      bodyMedium: tracked(text.bodyMedium, geometry.bodyMedium),
+      bodySmall: tracked(text.bodySmall, geometry.bodySmall),
+      labelLarge: tracked(text.labelLarge, geometry.labelLarge),
+      labelMedium: tracked(text.labelMedium, geometry.labelMedium),
+      labelSmall: tracked(text.labelSmall, geometry.labelSmall),
+    );
+  }
+
+  /// Inter's dynamic metrics: the letter spacing, in points, that suits
+  /// text of [size] points (rsms.me/inter/dynmetrics).
+  static double interTracking(double size) =>
+      size * (-0.0223 + 0.185 * math.exp(-0.1745 * size));
+
+  /// Apple's tracking table for its system font in text sizes, as UIKit
+  /// applies it by itself and Flutter does not: 17 points is -0.43, as in
+  /// Mail's rows. From 20 points the system font draws its display cut,
+  /// and the type scale's own spacing stays.
+  static double systemTracking(double size) {
+    const table = <double>[0.06, 0, -0.08, -0.15, -0.24, -0.31, -0.43, -0.44];
+    if (size < 11) return 0.06;
+    if (size >= 20) return size >= 57 ? -0.25 : 0;
+    final index = (size - 11).clamp(0, table.length - 1.0);
+    final low = index.floor();
+    final high = math.min(low + 1, table.length - 1);
+    return table[low] + (table[high] - table[low]) * (index - low);
   }
 }
