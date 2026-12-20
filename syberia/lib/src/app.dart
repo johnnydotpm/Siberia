@@ -147,8 +147,17 @@ class _SyberiaAppState extends State<SyberiaApp> with WidgetsBindingObserver {
             // and a change of the whole screen covers them as well. UIKit's own
             // glass views would be missing from a picture of the screen.
             builder: (context, child) => ScreenTransitions(
-              enabled: !(glass && GlassPlatform.backend == GlassBackend.uikit),
+              // Where UIKit can draw glass, it takes the picture, which has
+              // its views in it: under the glass design and on the way to
+              // it, whose bars would otherwise appear over Flutter's picture.
+              enabled: GlassPlatform.backend != GlassBackend.uikit,
               revealing: _revealing,
+              cover: GlassPlatform.coverScreen,
+              uncover: (kind, duration, origin) => GlassPlatform.uncoverScreen(
+                kind: kind.name,
+                duration: duration,
+                origin: origin,
+              ),
               child: ValueListenableBuilder(
                 valueListenable: widget.controller.glassDensity,
                 builder: (context, density, child) => GlassStyle(

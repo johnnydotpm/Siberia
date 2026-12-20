@@ -23,19 +23,33 @@ enum ScreenChange {
 /// as a picture, the change happens beneath it, and the picture goes away the
 /// way [ScreenChange] says.
 ///
-/// Where no picture can be taken the change happens at once: when the system
-/// asks for less motion, or when [enabled] is false, as under the native glass
-/// views of iOS 26, which a picture of Flutter's layers would miss.
+/// When [enabled] is false, as under the native glass views of iOS 26, which
+/// a picture of Flutter's layers would miss, [cover] and [uncover] take and
+/// animate a picture of the whole screen natively instead. Without them, or
+/// when the system asks for less motion, the change happens at once.
 class ScreenTransitions extends StatefulWidget {
   const ScreenTransitions({
     required this.child,
     this.enabled = true,
     this.revealing,
+    this.cover,
+    this.uncover,
     super.key,
   });
 
   final Widget child;
   final bool enabled;
+
+  /// Lays a native picture of the screen over it; true once it is there.
+  final Future<bool> Function()? cover;
+
+  /// Takes the native picture away the way [ScreenChange] says.
+  final Future<void> Function(
+    ScreenChange kind,
+    Duration duration,
+    Offset? origin,
+  )?
+  uncover;
 
   /// True while a circle spreads, so the theme does not fade on its own under
   /// it.
@@ -81,8 +95,12 @@ class _ScreenTransitionsState extends State<ScreenTransitions>
 
   void _run(ScreenChange kind, VoidCallback change, Offset? origin) {
     final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (!widget.enabled || still) {
+    if (still) {
       change();
+      return;
+    }
+    if (!widget.enabled) {
+      _runNative(kind, change, origin);
       return;
     }
     _queued.add(change);
@@ -92,6 +110,49 @@ class _ScreenTransitionsState extends State<ScreenTransitions>
     // The picture is taken once the frame on screen is painted.
     SchedulerBinding.instance.addPostFrameCallback((_) => _start());
     SchedulerBinding.instance.ensureVisualUpdate();
+  }
+
+  /// Whether a native picture is being laid, so a change asked for
+  /// meanwhile joins the one under it.
+  bool _covering = false;
+  final _nativeQueued = <VoidCallback>[];
+
+  Future<void> _runNative(
+    ScreenChange kind,
+    VoidCallback change,
+    Offset? origin,
+  ) async {
+    final cover = widget.cover;
+    final uncover = widget.uncover;
+    if (cover == null || uncover == null) {
+      change();
+      return;
+    }
+    _nativeQueued.add(change);
+    if (_covering) return;
+    _covering = true;
+    final revealing = widget.revealing;
+    var covered = false;
+    try {
+      covered = await cover();
+    } finally {
+      // The theme changes at once under the picture, not in a fade of its
+      // own that the circle would cut through.
+      if (covered && kind == ScreenChange.reveal) revealing?.value = true;
+      final changes = [..._nativeQueued];
+      _nativeQueued.clear();
+      _covering = false;
+      for (final queued in changes) {
+        queued();
+      }
+    }
+    if (!covered) return;
+    // The new look is drawn, and UIKit's views have followed it, before the
+    // picture over them goes.
+    await SchedulerBinding.instance.endOfFrame;
+    await SchedulerBinding.instance.endOfFrame;
+    revealing?.value = false;
+    await uncover(kind, _durations[kind]!, origin);
   }
 
   void _start() {

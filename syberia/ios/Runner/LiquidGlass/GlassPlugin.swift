@@ -20,6 +20,11 @@ enum LiquidGlass {
         LiquidGlass.confirm(call.arguments, result: result)
       case "pickTime":
         LiquidGlass.pickTime(call.arguments, result: result)
+      case "coverScreen":
+        result(LiquidGlass.coverScreen())
+      case "uncoverScreen":
+        LiquidGlass.uncoverScreen(call.arguments)
+        result(nil)
       default:
         result(FlutterMethodNotImplemented)
       }
@@ -111,6 +116,85 @@ enum LiquidGlass {
 
   /// The view controller on top of the key window, which a sheet comes up
   /// over.
+  /// The picture of the screen that a change of the whole look happens
+  /// under, while there is one.
+  private static var screenCover: UIView?
+
+  /// Lays a picture of the window as it is now over it, UIKit's glass views
+  /// and all, which a picture Flutter takes of its own layers would miss.
+  /// True once it is there.
+  static func coverScreen() -> Bool {
+    screenCover?.removeFromSuperview()
+    screenCover = nil
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    let windows = scenes.flatMap { $0.windows }
+    guard let window = windows.first(where: { $0.isKeyWindow }) ?? windows.first,
+      let picture = window.snapshotView(afterScreenUpdates: false)
+    else { return false }
+    picture.frame = window.bounds
+    picture.isUserInteractionEnabled = false
+    window.addSubview(picture)
+    screenCover = picture
+    return true
+  }
+
+  /// Takes the picture away the way Flutter's transitions do: a circle
+  /// opening from a point ("reveal"), a fade ("dissolve"), or moving back
+  /// as it fades ("zoom").
+  static func uncoverScreen(_ arguments: Any?) {
+    guard let picture = screenCover else { return }
+    screenCover = nil
+    let args = arguments as? [String: Any] ?? [:]
+    let duration = (args["milliseconds"] as? NSNumber)?.doubleValue ?? 300
+    let seconds = duration / 1000
+    let done = { picture.removeFromSuperview() }
+    switch args["kind"] as? String {
+    case "reveal":
+      let bounds = picture.bounds
+      let center = CGPoint(
+        x: (args["x"] as? NSNumber).map { CGFloat($0.doubleValue) } ?? bounds.midX,
+        y: (args["y"] as? NSNumber).map { CGFloat($0.doubleValue) } ?? bounds.midY)
+      // Far enough to clear the farthest corner.
+      let reach = [
+        CGPoint(x: bounds.minX, y: bounds.minY), CGPoint(x: bounds.maxX, y: bounds.minY),
+        CGPoint(x: bounds.minX, y: bounds.maxY), CGPoint(x: bounds.maxX, y: bounds.maxY),
+      ].map { hypot($0.x - center.x, $0.y - center.y) }.max() ?? 0
+      func hole(_ radius: CGFloat) -> CGPath {
+        let path = UIBezierPath(rect: bounds)
+        path.append(
+          UIBezierPath(
+            arcCenter: center, radius: radius, startAngle: 0, endAngle: .pi * 2,
+            clockwise: true))
+        return path.cgPath
+      }
+      let mask = CAShapeLayer()
+      mask.fillRule = .evenOdd
+      mask.path = hole(reach)
+      picture.layer.mask = mask
+      CATransaction.begin()
+      CATransaction.setCompletionBlock(done)
+      let grow = CABasicAnimation(keyPath: "path")
+      grow.fromValue = hole(0.01)
+      grow.toValue = hole(reach)
+      grow.duration = seconds
+      // Flutter's easeInOutCubic.
+      grow.timingFunction = CAMediaTimingFunction(controlPoints: 0.65, 0, 0.35, 1)
+      mask.add(grow, forKey: "reveal")
+      CATransaction.commit()
+    case "zoom":
+      UIView.animate(
+        withDuration: seconds, delay: 0, options: [.curveEaseOut],
+        animations: {
+          picture.alpha = 0
+          picture.transform = CGAffineTransform(scaleX: 0.92, y: 0.92)
+        }, completion: { _ in done() })
+    default:
+      UIView.animate(
+        withDuration: seconds, delay: 0, options: [.curveEaseOut],
+        animations: { picture.alpha = 0 }, completion: { _ in done() })
+    }
+  }
+
   private static func topViewController() -> UIViewController? {
     let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
     let windows = scenes.flatMap { $0.windows }
